@@ -1571,7 +1571,7 @@
           startLocalTracks();
           if (isDmr) {
             const caller = /consensus/i.test(low) ? "Consensus" : /dmrseq/i.test(low) ? "dmrseq" : /metilene/i.test(low) ? "metilene" : /lasso/i.test(low) ? "MethyLasso" : "DSS";
-            const cid = "Local_" + name.replace(/\.(bed|tsv|gz)+$/gi, "").slice(0, 20);
+            const cid = "Local_" + name.replace(/(\.(bed|tsv|gz))+$/i, "");
             state.localTracks.dmrs[cid] = state.localTracks.dmrs[cid] || {};
             state.localTracks.dmrs[cid][caller] = recs;
             if (!state.contrasts.some(c => c.id === cid)) {
@@ -1580,7 +1580,7 @@
             state.activeContrasts.add(cid);
           } else {
             const src = /seekr/i.test(low) ? "MethylSeekR" : "MethyLasso";
-            const sid = name.replace(/\.(domains?|pmd|umr|lmr|dmv|bed|tsv|gz)+$/gi, "");
+            const sid = name.replace(/(\.(domains?|methylseekr|methylasso|pmd|umr|lmr|dmv|bed|tsv|gz))+$/i, "");
             state.localTracks.domains[sid] = state.localTracks.domains[sid] || {};
             state.localTracks.domains[sid][src] = recs;
             if (!state.samples.some(s => s.id === sid)) {
