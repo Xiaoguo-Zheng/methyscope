@@ -4,13 +4,12 @@
 
 Explore DNA methylation across samples in one genomic window. Compare CpG signal, MethyLasso and MethylSeekR domains, and DMR calls from DSS, dmrseq, MethyLasso, metilene and consensus tracks. MethyScope visualizes existing results. The built-in mm39 demonstration is synthetic.
 
-## 快速开始
+## Quick start
 
-- **在线试用**　打开上方 Demo，输入 `chr7:142060000-142210000` 并点击 Go，缩放查看 CpG、区域和 DMR，使用 SVG 或 PNG 导出。
-- **本机查看**　下载并解压仓库，双击 `docs/index.html` 离线使用。拖入第一个有效本地文件后，模拟轨道会清空。刷新可返回演示。敏感数据建议使用离线版。
-- **Windows 项目**　安装 Python 后，双击 `launch_windows.bat` 启动演示（8050）。把项目 JSON 拖到批处理上可启动真实项目（8052）。使用 YAML 需安装 PyYAML。
-- **超算**　在集群上建立索引，通过 SSH 隧道在 Windows 浏览器中查看。下文使用本机 8051 连接远端 8050。服务只监听回环地址，关闭 SSH 隧道会断开浏览。
-- **结果核对**　请先检查参考基因组、样本 ID、信号单位、DMR 方向和索引计数。演示坐标与书签按 mm39 设置，切换参考基因组后请自行更新。
+1. Open the [demo](https://xiaoguo-zheng.github.io/methyscope/) and enter `chr7:142060000-142210000`. Zoom in to inspect CpGs, then export an SVG or PNG.
+2. For local files, open `docs/index.html` offline. The first valid file clears the synthetic tracks. Reload to return to the demo.
+3. On Windows, double-click `launch_windows.bat` for the demo on port 8050. Drop a project JSON onto the launcher for project mode on port 8052. YAML requires PyYAML.
+4. For an HPC project, follow [the SSH instructions](#linux-hpc-and-windows-browser). Check the assembly, sample IDs, units, comparison direction and index counts before interpreting the display. Replace the mm39 bookmarks when switching assemblies.
 
 ## Choose a mode
 
@@ -64,6 +63,36 @@ methyscope serve -c project.json --port 8050 --no-browser
 - For browser drops, include `dmr`, `dss`, `dmrseq`, `metilene` or `consensus` in DMR filenames. Other text tracks are read as interval annotations, including bedGraph. Use BigWig for a quantitative signal. Use uncompressed file containers for BigWig and optional gzip for text.
 - The viewer estimates whether BigWig values are fractions or percentages from observed values. Very low percentage tracks can be ambiguous. DMR differences with absolute value up to 1.05 are treated as fractions. Verify units before interpreting plots.
 - `prep` builds `.methyscope_cache/index.sqlite` beside the configuration. BigWig stays on disk. Use a separate working directory per project or pass the same unique `--cache` path to both commands. Stop the server and rerun `prep` after changing annotations. Missing annotation paths can yield zero rows.
+
+### Input formats and assay limits
+
+Use the same reference assembly and chromosome names throughout a project. The `-g` option sets an assembly label. It does not convert coordinates.
+
+| Data | Prepare | How v0.1.0 handles it |
+| --- | --- | --- |
+| WGBS or GM-seq | One CpG methylation BigWig per track, preferably fractions from 0 to 1 | `samples[].methylation_bw` renders the signal as a percentage |
+| Methylation domains | BED with a state in column 4 and an optional score in column 5 | `samples[].domains` groups intervals by source |
+| Differential methylation | Tab-separated intervals with a direction, signed difference and optional adjusted P value | `contrasts[].dmrs` groups results by contrast and caller |
+| CUT&Tag | Normalized signal BigWig and peak BED for each mark | Requires independent signal and peak tracks in a separate viewer |
+| RNA-seq | Coverage BigWig, plus expression or differential results keyed by gene ID | Requires dedicated coverage and gene-level views |
+
+**Do not assign CUT&Tag or RNA-seq BigWigs to `methylation_bw`.** Both the browser and the server infer methylation units and the plot uses a fixed 0–100% axis. A shared file format does not imply shared units. For joint inspection in a genome browser, load the three assays as separate tracks at the same locus. Compare samples on a common scale within each assay.
+
+Example input before converting sorted CpG bedGraph to BigWig. Each row represents one measured cytosine. Omit missing sites instead of filling them with zero.
+
+```text
+chr7	142134000	142134001	0.72
+chr7	142134050	142134051	0.31
+```
+
+Example DMR table for project mode. Here `diff` is the case fraction minus the control fraction. A value of 0.24 represents an increase of 24 percentage points.
+
+```text
+chrom	start	end	direction	diff	qval
+chr7	142133800	142136400	Hyper	0.24	0.003
+```
+
+For matched assays, keep a separate manifest with a shared biological sample ID, condition, replicate, assay, target, assembly, signal unit and file path. Use distinct library IDs. A sample-level manifest is for bookkeeping and is not a MethyScope configuration.
 
 ### Linux HPC and Windows browser
 
