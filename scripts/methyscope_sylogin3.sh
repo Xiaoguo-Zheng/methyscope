@@ -21,7 +21,7 @@ if [[ -f "$CFG" ]]; then
         { echo 'Choose another WORK_DIR for this source.' >&2; exit 1; }
 else
     "$PY" -m methyscope.cli init --igv-dir "$IGV_DIR" -g "$GENOME" -o "$WORK/new-$$.json"
-    "$PY" -c 'import json,sys; assert json.load(open(sys.argv[1]))["samples"], "No .bw samples detected"' "$WORK/new-$$.json"
+    "$PY" -c 'import json,sys; assert json.load(open(sys.argv[1], encoding="utf-8"))["samples"], "No .bw samples detected"' "$WORK/new-$$.json"
     echo "$SOURCE" > "$WORK/source.txt"
     mv "$WORK/new-$$.json" "$CFG"
 fi
