@@ -28,3 +28,13 @@ Thumbs.db
 project.json
 project.yaml
 project.yml
+*.hic
+*.cool
+*.mcool
+*.hapInfo.txt
+*.bam
+*.vcf
+*.hap.tsv
+*.bedpe
+*.hapinfo
+!examples/synthetic-phased.hapInfo.txt

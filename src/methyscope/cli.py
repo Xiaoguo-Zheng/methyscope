@@ -127,6 +127,12 @@ def main(argv=None) -> int:
     p_demo.add_argument("--no-browser", action="store_true", help="Do not auto-open browser")
     p_demo.set_defaults(func=_cmd_demo)
 
+    from .studio import run
+    studio = sub.add_parser("studio", help="Integrated tracks, methylation haplotypes and Hi-C")
+    studio.add_argument("--port", type=int, default=8053)
+    studio.add_argument("--project-port", type=int, help="Local port of a running MethyScope project")
+    studio.add_argument("--hic", action="append", default=[], help="Path to .hic/.cool/.mcool (repeatable)")
+    studio.set_defaults(func=run)
     args = parser.parse_args(argv)
     return args.func(args)
 

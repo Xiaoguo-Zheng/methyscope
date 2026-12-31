@@ -1,0 +1,389 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <title>Track Studio · MethyScope</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font:
+          14px/1.45 'Segoe UI',
+          Arial,
+          sans-serif;
+        color: #192e40;
+        background: #edf1f4;
+      }
+      header,
+      nav,
+      .line {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        flex-wrap: wrap;
+      }
+      header {
+        background: #122d3b;
+        color: white;
+        padding: 14px 22px;
+      }
+      header b {
+        letter-spacing: -0.5px;
+        font-size: 20px;
+      }
+      header a {
+        color: #c1d8df;
+        text-decoration: none;
+      }
+      header .brand {
+        color: #83e0ca;
+        font-weight: 600;
+      }
+      nav {
+        padding: 11px 18px;
+        background: white;
+        border-bottom: 1px solid #d6dfe5;
+      }
+      button,
+      input,
+      select {
+        font: inherit;
+        border: 1px solid #c6d3dc;
+        border-radius: 6px;
+        padding: 6px 9px;
+        color: inherit;
+        background: white;
+        max-width: 100%;
+      }
+      button {
+        font-weight: 600;
+        cursor: pointer;
+      }
+      button:hover {
+        border-color: #079987;
+        background: #e6f7f3;
+      }
+      button:disabled {
+        opacity: 0.5;
+        cursor: default;
+      }
+      button.solid {
+        background: #087c72;
+        color: white;
+        border-color: #087c72;
+      }
+      header button {
+        color: #193448;
+      }
+      #locus {
+        width: 282px;
+        font-family: Consolas, monospace;
+      }
+      main {
+        display: grid;
+        grid-template-columns: 245px 1fr;
+      }
+      aside {
+        background: #fbfcfd;
+        border-right: 1px solid #d6dfe5;
+        padding: 0 16px 40px;
+        overflow-y: auto;
+      }
+      aside > section {
+        padding: 16px 0;
+        border-bottom: 1px solid #dce4e9;
+      }
+      h3 {
+        font-size: 11px;
+        text-transform: uppercase;
+        color: #486476;
+        letter-spacing: 1.4px;
+        margin: 0 0 10px;
+      }
+      label {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        margin: 6px 0;
+        font-size: 13px;
+        overflow-wrap: anywhere;
+      }
+      input {
+        accent-color: #077e72;
+      }
+      label input[type='checkbox'] {
+        margin: 0 4px 0 0;
+        flex-shrink: 0;
+      }
+      label select,
+      label input[type='number'] {
+        margin-left: auto;
+        font-size: 12px;
+        min-width: 0;
+      }
+      select {
+        padding: 5px;
+      }
+      input[type='number'] {
+        width: 67px;
+      }
+      #file {
+        width: 100%;
+        font-size: 12px;
+        padding: 10px 5px;
+        border: 1px dashed #6b9caa;
+        background: #ecf6f7;
+      }
+      small,
+      summary {
+        display: block;
+        color: #577183;
+        font-size: 12px;
+        margin-top: 8px;
+      }
+      summary {
+        cursor: pointer;
+      }
+      #paper {
+        min-width: 0;
+        padding: 16px 20px 30px;
+      }
+      #sheet {
+        background: white;
+        border: 1px solid #dbe2e8;
+        border-radius: 9px;
+        box-shadow: 0 2px 6px #142a3f09;
+        overflow: auto;
+      }
+      #sheet svg {
+        width: 100%;
+        display: block;
+        min-width: 880px;
+      }
+      #message {
+        font-size: 13px;
+        color: #3e6072;
+        margin-bottom: 10px;
+      }
+      #message.error {
+        background: #fff1eb;
+        color: #99381b;
+        padding: 10px;
+      }
+      #source {
+        background: #254956;
+        border-radius: 14px;
+        color: #d4ede8;
+        font-size: 12px;
+        padding: 4px 11px;
+      }
+      #tracks label {
+        cursor: grab;
+      }
+      #tracks {
+        max-height: 350px;
+        overflow: auto;
+      }
+      #blocks select {
+        display: block;
+        width: 100%;
+        margin: 4px 0;
+      }
+      #blocks label {
+        display: block;
+      }
+      #hint {
+        color: #516a78;
+        font-size: 12px;
+        margin-top: 12px;
+      }
+      @media (max-width: 800px) {
+        main {
+          display: block;
+        }
+        aside {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 14px;
+          padding-bottom: 8px;
+        }
+        aside section {
+          width: 220px;
+        }
+        #paper {
+          padding: 8px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <b>MethyScope</b><span class="brand">/ Track Studio</span><span id="source">Loading</span
+      ><span style="flex: 1"></span><a href="index.html">Classic browser</a>
+      <button id="stats">Tables</button><button id="svg">SVG</button><button id="png">PNG</button
+      ><button id="print">Print / PDF</button>
+    </header>
+    <nav>
+      <input
+        id="locus"
+        aria-label="Genomic range or project gene"
+        title="Enter chrom:start-end or an exact project gene symbol"
+        value="chr7:100000-140000"
+      /><button id="go" class="solid">Go</button> <button id="left">←</button><button id="right">→</button
+      ><button id="zin">Zoom +</button><button id="zout">Zoom −</button> <span style="flex: 1"></span
+      ><button id="reset">Reset project</button><button id="demo">Synthetic example</button>
+    </nav>
+    <main>
+      <aside>
+        <section>
+          <h3>Add local data</h3>
+          <label
+            >Type
+            <select id="kind">
+              <option value="hap">Haplotype · hapInfo</option>
+              <option value="meth">CpG · fraction</option>
+              <option value="pct">CpG · percent</option>
+              <option value="chip">CUT&amp;Tag / ChIP</option>
+              <option value="rna">RNA coverage</option>
+              <option value="diff">Signed difference</option>
+              <option value="bed">BED / peaks</option>
+              <option value="gene">Gene models · BED12</option>
+              <option value="shade">Highlight · BED</option>
+              <option value="contact">Hi-C · pairs TSV</option>
+            </select></label
+          >
+          <label id="coord"
+            >CpG positions
+            <select id="base">
+              <option value="1">1-based</option>
+              <option value="0">0-based</option>
+            </select></label
+          >
+          <label id="units" hidden style="display: none"
+            >Unit <input id="unit" placeholder="CPM" style="width: 110px"
+          /></label>
+          <input type="file" id="file" multiple />
+          <small id="help"></small>
+          <details>
+            <summary>Open binary Hi-C</summary>
+            <small
+              >Use the Python CLI with the hic extra. Run
+              <code>methyscope studio --hic sample.hic</code> and open port 8053. Supports .cool and
+              .mcool.</small
+            >
+          </details>
+        </section>
+        <section>
+          <h3>Tracks</h3>
+          <small>Click a label to toggle. Drag labels to reorder within a section.</small>
+          <div id="tracks"></div>
+          <div id="blocks"></div>
+        </section>
+        <section>
+          <h3>Molecules</h3>
+          <label
+            >Style
+            <select id="style">
+              <option>Tiles</option>
+              <option>Circles</option>
+            </select></label
+          >
+          <label
+            >Sort by
+            <select id="sort">
+              <option>Phase</option>
+              <option>Abundance</option>
+              <option>Methylation</option>
+            </select></label
+          >
+          <label>Rows shown <input id="limit" type="number" min="1" max="150" value="20" /></label>
+          <label><input type="checkbox" id="ld" checked />Signed r² heatmap</label>
+          <label>Min. pairs <input id="pairs" type="number" min="2" value="20" /></label>
+          <label><input type="checkbox" id="asm" checked />Allele-specific methylation</label>
+          <label>Min. calls / HP <input id="minhp" type="number" min="1" value="5" /></label>
+        </section>
+        <section>
+          <h3>Contact maps</h3>
+          <label
+            >Shape
+            <select id="shape">
+              <option>Triangle</option>
+              <option>Square</option>
+            </select></label
+          >
+          <label
+            >Transform
+            <select id="transform">
+              <option>log1p</option>
+              <option>Linear</option>
+            </select></label
+          >
+          <label>Depth (bp) <input id="depth" type="number" min="0" value="0" /></label>
+          <small>0 uses the full window.</small>
+          <div id="matrixOptions"></div>
+        </section>
+        <section>
+          <h3>Signal layers</h3>
+          <label
+            >Coverage
+            <select id="wave">
+              <option>Area</option>
+              <option>Line</option>
+            </select></label
+          >
+          <label
+            >DNA methylation
+            <select id="methstyle">
+              <option>Stems</option>
+              <option>Dots</option>
+            </select></label
+          >
+          <label><input type="checkbox" id="shared" checked />Match axes within assay</label>
+        </section>
+      </aside>
+      <div id="paper">
+        <div id="message" role="status">Preparing tracks…</div>
+        <div id="sheet"></div>
+        <div id="hint">
+          Enter a range or an exact project gene symbol. Hover for values. Drag across a genomic track to
+          zoom. Coordinates use zero-based, half-open intervals. Local imports stay in this tab. Reset and
+          Synthetic example clear them.
+        </div>
+      </div>
+    </main>
+    <style media="print">
+      @page {
+        size: A4 portrait;
+        margin: 7mm;
+      }
+      header,
+      nav,
+      aside,
+      #message,
+      #hint {
+        display: none;
+      }
+      main {
+        display: block;
+      }
+      #paper,
+      #sheet {
+        border: none;
+        padding: 0;
+        box-shadow: none;
+        overflow: visible;
+      }
+      #sheet svg {
+        min-width: 0;
+        max-height: 280mm;
+      }
+    </style>
+    <script src="reader.js"></script>
+    <script src="haplotypes.js"></script>
+    <script src="studio.js"></script>
+  </body>
+</html>

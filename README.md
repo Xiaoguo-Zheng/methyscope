@@ -1,6 +1,6 @@
 # MethyScope
 
-[Open the interactive demo](https://xiaoguo-zheng.github.io/methyscope/) · [Windows launcher](launch_windows.bat) · [Example configuration](examples/demo_project/project.example.yaml) · [MIT](LICENSE)
+[Open the interactive demo](https://xiaoguo-zheng.github.io/methyscope/) · [Track Studio](https://xiaoguo-zheng.github.io/methyscope/studio.html) · [Windows launcher](launch_windows.bat) · [Example configuration](examples/demo_project/project.example.yaml) · [MIT](LICENSE)
 
 Explore DNA methylation across samples in one genomic window. Compare CpG signal, MethyLasso and MethylSeekR domains, and DMR calls from DSS, dmrseq, MethyLasso, metilene and consensus tracks. MethyScope visualizes existing results. The built-in mm39 demonstration is synthetic.
 
@@ -10,6 +10,56 @@ Explore DNA methylation across samples in one genomic window. Compare CpG signal
 2. For local files, open `docs/index.html` offline. The first valid file clears the synthetic tracks. Reload to return to the demo.
 3. On Windows, double-click `launch_windows.bat` for the demo on port 8050. Drop a project JSON onto the launcher for project mode on port 8052. YAML requires PyYAML.
 4. For an HPC project, follow [the SSH instructions](#linux-hpc-and-windows-browser). Check the assembly, sample IDs, units, comparison direction and index counts before interpreting the display. Replace the mm39 bookmarks when switching assemblies.
+
+### Track Studio
+
+[Open Track Studio](https://xiaoguo-zheng.github.io/methyscope/studio.html) or open `docs/studio.html` offline. The initial figure is synthetic. Choose a track type before selecting a file. The first local import replaces the synthetic example. On a live project, local tracks overlay the selected server tracks. Files imported in the tab are cleared on reload, reset or switching to the example.
+
+- Enter a zero-based, half-open range up to 2 Mb, or an exact gene symbol from the project or a local BED12 track. Drag across a genomic track to zoom. The molecule grid uses evenly spaced CpGs with connectors to genomic positions.
+- Toggle tracks and drag their labels to reorder them within sections. Contact maps stay above the signals and gene models below. Add promoter or DMR intervals with **Highlight**. Choose area or line for coverage and dots or stems for methylation.
+- Keep units and normalization consistent. Quantitative files use BigWig or four-column bedGraph. **Signed difference** displays precomputed differences. Match axes only within a comparable assay and unit. Server CpG tracks use the project API, which may bin or subsample at wide zoom. Local tracks have a limit of 20,000 values per window.
+- Export the current figure as SVG or PNG, or print to PDF. **Tables** saves a TSV with site, pair and pattern rows for all covered haplotype tracks, including patterns omitted from the display. Blank statistics are unavailable. Coordinates in the exported site columns are zero-based.
+
+#### Methylation haplotypes and ASM
+
+Try the [synthetic phased file](examples/synthetic-phased.hapInfo.txt) using **Haplotype** and **1-based**. For a real sample, provide one tab-separated hapInfo file per sample, optionally gzip-compressed. Subset large text files to the locus first. The first four columns follow the [MONOD2](https://github.com/dinhdiep/MONOD2) hapInfo convention. The last two are MethyScope extensions.
+
+```text
+#block	calls	count	positions	haplotype	phase_set
+chr7:100-200	CCTN	12	101,121,155,172	HP1	PS1
+chr7:100-200	TTTC	10	101,121,155,172	HP2	PS1
+```
+
+The block label starts with the chromosome. Each C (methylated), T (unmethylated) or N (missing) corresponds to one ordered CpG position. Select the position base before import. Use counts of independent molecules. Summarized CpG percentages cannot reconstruct molecule patterns or parental origin. Supply independently phased calls for HP1 and HP2 within the same phase set. The viewer does not phase reads or run MONOD2.
+
+Each row represents a distinct pattern with its multiplicity in the selected window. **Rows shown** affects display only. Pooled methylation and signed r² include unphased molecules. Signed r² is the squared binary correlation with its original sign, computed on jointly called molecules. Constant or undercovered pairs are grey (minimum 20 by default). Select one block and phase set per track, with up to 100 CpGs in view.
+
+For each CpG with at least five calls per HP by default, ASM displays the difference in methylated fractions (HP1 minus HP2). The two-sided Fisher exact test uses methylated and unmethylated counts for the two haplotypes. Benjamini–Hochberg correction covers only tested CpGs in that sample, block, phase set and visible window. Changing the window can change q values. Stars mark q < 0.05. This is an exploratory within-sample view. Check mapping bias, duplicate molecules, phase quality and replicate consistency before drawing biological conclusions.
+
+#### Hi-C
+
+For native binary files install the optional [hictkpy](https://hictkpy.readthedocs.io/) reader with a supported Python version. Run the command where the matrix is stored.
+
+```bash
+python -m pip install -e ".[hic]"
+methyscope studio --hic sample.hic --port 8053
+# Alternatively, combine a local matrix with the existing project tunnel
+methyscope studio --project-port 8051 --hic sample.mcool --port 8053
+```
+
+Open <http://127.0.0.1:8053/studio.html>. Repeat `--hic` for multiple fixed-bin .hic, .cool or .mcool files. Omit it to attach only the project. If Studio runs on a cluster, forward its loopback port over SSH. Avoid exposing project ports to the network.
+
+Choose triangle or square, linear or log1p, depth in bp (0 for the whole window), and a resolution. The viewer fetches one cis window at a time, up to 240 bins. Use only normalizations stored in the file. NONE displays stored values. Each contact map has its own color scale.
+
+For the static web page, export a **binned contact TSV** for the locus. Use one triangle, one row per bin pair, one fixed bin width, zero-based grid-aligned starts and no header. Omitted pairs are treated as zero. This format differs from raw read-pair files.
+
+```text
+chr7	100000	100000	1000	125
+chr7	100000	101000	1000	75
+chr7	101000	101000	1000	110
+```
+
+The visualization draws inspiration from [myigv](https://github.com/junjunlab/myigv) and [pyGenomeTracks](https://pygenometracks.readthedocs.io/en/latest/content/tracks/hic_matrix.html). The SVG renderer and haplotype statistics run directly in the browser.
 
 ## Choose a mode
 
@@ -68,15 +118,15 @@ methyscope serve -c project.json --port 8050 --no-browser
 
 Use the same reference assembly and chromosome names throughout a project. The `-g` option sets an assembly label. It does not convert coordinates.
 
-| Data | Prepare | How v0.1.0 handles it |
+| Data | Prepare | Where to view it |
 | --- | --- | --- |
 | WGBS or GM-seq | One CpG methylation BigWig per track, preferably fractions from 0 to 1 | `samples[].methylation_bw` renders the signal as a percentage |
 | Methylation domains | BED with a state in column 4 and an optional score in column 5 | `samples[].domains` groups intervals by source |
 | Differential methylation | Tab-separated intervals with a direction, signed difference and optional adjusted P value | `contrasts[].dmrs` groups results by contrast and caller |
-| CUT&Tag | Normalized signal BigWig and peak BED for each mark | Requires independent signal and peak tracks in a separate viewer |
-| RNA-seq | Coverage BigWig, plus expression or differential results keyed by gene ID | Requires dedicated coverage and gene-level views |
+| CUT&Tag | Normalized signal BigWig and peak BED for each mark | Track Studio → CUT&Tag / ChIP and BED / peaks |
+| RNA-seq | Coverage BigWig, plus expression or differential results keyed by gene ID | Track Studio → RNA coverage. Gene-level expression tables require separate analysis. |
 
-**Do not assign CUT&Tag or RNA-seq BigWigs to `methylation_bw`.** Both the browser and the server infer methylation units and the plot uses a fixed 0–100% axis. A shared file format does not imply shared units. For joint inspection in a genome browser, load the three assays as separate tracks at the same locus. Compare samples on a common scale within each assay.
+**Do not assign CUT&Tag or RNA-seq BigWigs to `methylation_bw`.** The classic browser and the server infer methylation units and the plot uses a fixed 0–100% axis. A shared file format does not imply shared units. For joint inspection in a genome browser, load the three assays as separate tracks at the same locus. Compare samples on a common scale within each assay.
 
 Example input before converting sorted CpG bedGraph to BigWig. Each row represents one measured cytosine. Omit missing sites instead of filling them with zero.
 
@@ -128,9 +178,10 @@ Run `scripts\build_windows_exe.bat` from a Windows checkout with Python. The scr
 ```bash
 python -m pip install -e ".[dev]"
 python -m pytest -q
+node --test tests/haplotypes.test.js
 ```
 
-The tests generate small fixtures locally. Keep `docs/index.html` and `src/methyscope/static/index.html` identical. GitHub Actions exercises Python 3.10 and 3.12 on Windows, macOS and Linux. For GitHub Pages, publish `main` → `/docs`.
+The tests generate small fixtures locally. Install the hic extra and pyarrow for the optional binary round trips. Keep the HTML and JavaScript in `docs/` and `src/methyscope/static/` identical. GitHub Actions exercises Python 3.10 and 3.12 on Windows, macOS and Linux. For GitHub Pages, publish `main` → `/docs`.
 
 ## License
 

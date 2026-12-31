@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "methyscope"
-version = "0.1.0"
+version = "0.2.0"
 description = "Cross-platform MethylSeekR & IGV-style interactive DNA methylation genome browser for CpG tracks, dual-source domains (MethyLasso/MethylSeekR), and multi-caller DMRs."
 readme = "README.md"
 license = {text = "MIT"}
@@ -24,6 +24,7 @@ classifiers = [
 dependencies = []
 
 [project.optional-dependencies]
+hic = ["hictkpy[numpy]>=1.4.0"]
 yaml = ["PyYAML>=6.0"]
 fast = ["pyBigWig>=0.3.22", "PyYAML>=6.0"]
 dev = ["pytest>=7.0", "PyYAML>=6.0"]

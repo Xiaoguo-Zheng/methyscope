@@ -171,13 +171,21 @@ def create_server(
             path = parsed.path
             qs = urllib.parse.parse_qs(parsed.query)
 
-            if path == "/api/manifest":
-                self._send_json(backend.get_manifest())
-                return
-
-            if path == "/api/search":
-                q = qs.get("q", [""])[0]
-                self._send_json({"results": backend.search(q)})
+            if path in ("/api/manifest", "/api/search", "/api/matrix"):
+                try:
+                    if path == "/api/manifest":
+                        self._send_json(backend.get_manifest())
+                    elif path == "/api/search":
+                        self._send_json({"results": backend.search(qs.get("q", [""])[0])})
+                    elif hasattr(backend, "matrix"):
+                        self._send_json(backend.matrix(
+                            int(qs["id"][0]), qs["chrom"][0], int(qs["start"][0]),
+                            int(qs["end"][0]), int(qs.get("resolution", ["0"])[0]),
+                            qs.get("norm", ["NONE"])[0]))
+                    else:
+                        self._send_json({"error": "Start methyscope studio --hic FILE"}, 400)
+                except Exception as exc:
+                    self._send_json({"error": str(exc)}, 400)
                 return
 
             if path == "/api/region":

@@ -24,3 +24,8 @@ jobs:
           pip install -e ".[dev]"
       - name: Run unit & integration tests
         run: pytest -v
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Test methylation haplotypes and statistics
+        run: node --test tests/haplotypes.test.js
