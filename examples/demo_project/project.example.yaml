@@ -1,0 +1,34 @@
+project_name: Mouse_GMseq_Atlas
+genome:
+  name: mm39
+  genes: 4.annotations/mm39_genes.gtf.gz
+  cgi: 4.annotations/mm39_CGI.bed.gz
+default_locus: chr7:142060000-142210000
+bookmarks:
+  - label: H19/Igf2 ICR (chr7)
+    locus: chr7:142060000-142210000
+  - label: Meg3/Dlk1 IG-DMR (chr12)
+    locus: chr12:109400000-109600000
+samples:
+  - id: ESC_WT
+    group: "Arm 1: WT Dev"
+    color: "#2A5CAA"
+    methylation_bw: 1.methylation/ESC_WT.merged.percent.Cov5.bw
+    domains:
+      MethyLasso: 3.domains/MethyLasso/ESC_WT.domains.bed.gz
+      MethylSeekR: 3.domains/MethylSeekR/ESC_WT.domains.bed.gz
+  - id: NPC_WT
+    group: "Arm 1: WT Dev"
+    color: "#2A5CAA"
+    methylation_bw: 1.methylation/NPC_WT.merged.percent.Cov5.bw
+    domains:
+      MethyLasso: 3.domains/MethyLasso/NPC_WT.domains.bed.gz
+      MethylSeekR: 3.domains/MethylSeekR/NPC_WT.domains.bed.gz
+contrasts:
+  - id: C05_NPC_vs_ESC
+    dmrs:
+      Consensus:  { path: 2.DMR/C05/consensus.bed.gz,  glyph: bar }
+      DSS:        { path: 2.DMR/C05/DSS.bed.gz,        glyph: circle }
+      dmrseq:     { path: 2.DMR/C05/dmrseq.bed.gz,     glyph: square }
+      MethyLasso: { path: 2.DMR/C05/MethyLasso.bed.gz, glyph: triangle }
+      metilene:   { path: 2.DMR/C05/metilene.bed.gz,   glyph: diamond }

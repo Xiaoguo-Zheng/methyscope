@@ -1,0 +1,13 @@
+name: methyscope
+channels:
+  - conda-forge
+  - bioconda
+  - defaults
+dependencies:
+  - python>=3.10
+  - pyyaml>=6.0
+  - pip
+  # Optional C-accelerated BigWig reader on Linux/macOS (Windows uses built-in pure-Python reader):
+  # - pybigwig
+  - pip:
+      - -e .

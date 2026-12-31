@@ -1,0 +1,1686 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>MethyScope — MethylSeekR & IGV-Style DNA Methylation Browser</title>
+<style>
+  :root {
+    --bg: #f8fafc;
+    --panel: #ffffff;
+    --border: #e2e8f0;
+    --ink: #0f172a;
+    --muted: #64748b;
+    --accent: #2A5CAA;
+    --hyper: #C13832;
+    --hypo: #2A5CAA;
+    --pmd: #E8A02F;
+    --umr: #1A9E76;
+    --lmr: #3B82F6;
+    --dmv: #7B68AE;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; height: 100%; overflow: hidden;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: var(--bg); color: var(--ink); font-size: 12px;
+  }
+  .app { display: flex; flex-direction: column; height: 100vh; }
+
+  /* Top toolbar */
+  .topbar {
+    display: flex; align-items: center; gap: 8px; padding: 7px 12px;
+    background: #0f172a; color: #f8fafc; border-bottom: 1px solid #1e293b;
+    flex-wrap: wrap;
+  }
+  .brand { font-weight: 800; font-size: 14px; letter-spacing: 0.3px; display: flex; align-items: center; gap: 6px; }
+  .badge {
+    font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 999px;
+    background: #1e293b; color: #38bdf8; border: 1px solid #334155;
+  }
+  .badge.server { color: #34d399; border-color: #065f46; background: #022c22; }
+  .search-wrap { position: relative; display: flex; align-items: center; gap: 4px; }
+  .topbar input[type="text"], .topbar select {
+    background: #1e293b; color: #f8fafc; border: 1px solid #334155;
+    border-radius: 5px; padding: 4px 8px; font-size: 12px; outline: none;
+  }
+  .topbar input[type="text"] { width: 225px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .topbar input[type="text"]:focus { border-color: #38bdf8; }
+  .btn {
+    background: #1e293b; color: #f8fafc; border: 1px solid #334155; border-radius: 5px;
+    padding: 4px 8px; font-size: 11.5px; cursor: pointer; font-weight: 600;
+  }
+  .btn:hover { background: #334155; }
+  .btn.primary { background: #2A5CAA; border-color: #3b82f6; }
+  .btn.primary:hover { background: #1d4ed8; }
+  .btn.green { background: #15803d; border-color: #16a34a; }
+  .btn.green:hover { background: #166534; }
+  .spacer { flex: 1; }
+  .span-info { font-family: ui-monospace, monospace; font-size: 11px; color: #94a3b8; }
+  .search-drop {
+    position: absolute; top: 100%; left: 0; width: 260px; max-height: 220px; overflow-y: auto;
+    background: #ffffff; color: #0f172a; border: 1px solid #cbd5e1; border-radius: 6px;
+    box-shadow: 0 8px 24px rgba(15,23,42,.18); z-index: 99; display: none;
+  }
+  .search-item { padding: 6px 8px; cursor: pointer; border-bottom: 1px solid #f1f5f9; display: flex; justify-content: space-between; }
+  .search-item:hover { background: #eff6ff; }
+
+  /* Workspace */
+  .main { display: flex; flex: 1; min-height: 0; }
+  .sidebar {
+    width: 248px; min-width: 220px; background: var(--panel); border-right: 1px solid var(--border);
+    display: flex; flex-direction: column; overflow-y: auto; padding: 10px; gap: 10px;
+  }
+  .sec-title {
+    font-size: 10.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.6px;
+    color: var(--muted); border-bottom: 1px solid var(--border); padding-bottom: 4px; margin-bottom: 5px;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .grp-label { font-size: 10.5px; font-weight: 700; color: #334155; margin: 6px 0 3px; }
+  .chk-row {
+    display: flex; align-items: center; gap: 6px; padding: 2px 3px; border-radius: 4px; cursor: pointer;
+    user-select: none;
+  }
+  .chk-row:hover { background: #f1f5f9; }
+  .swatch { width: 9px; height: 9px; border-radius: 2px; flex-shrink: 0; }
+  .dropzone {
+    border: 1.5px dashed #94a3b8; border-radius: 7px; padding: 9px 8px; text-align: center;
+    background: #f8fafc; color: #475569; cursor: pointer; transition: all 0.15s;
+  }
+  .dropzone.dragover { border-color: #2A5CAA; background: #eff6ff; color: #1e3a8a; }
+  .dropzone small { display: block; color: #64748b; margin-top: 3px; font-size: 10px; }
+  .legend-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 8px; font-size: 10.5px; }
+  .leg-item { display: flex; align-items: center; gap: 5px; }
+
+  /* Viewport */
+  .viewport-wrap { flex: 1; display: flex; flex-direction: column; min-width: 0; position: relative; background: #fff; }
+  .canvas-scroll { flex: 1; overflow-y: auto; overflow-x: hidden; position: relative; }
+  #genomeCanvas { display: block; cursor: grab; width: 100%; }
+  #genomeCanvas.dragging { cursor: grabbing; }
+  #genomeCanvas.boxzoom { cursor: crosshair; }
+
+  .statusbar {
+    height: 24px; background: #f1f5f9; border-top: 1px solid var(--border);
+    padding: 0 10px; display: flex; align-items: center; justify-content: space-between;
+    font-size: 11px; color: #475569;
+  }
+  .tooltip {
+    position: fixed; pointer-events: none; z-index: 200; display: none;
+    background: rgba(15, 23, 42, 0.94); color: #f8fafc; padding: 7px 10px; border-radius: 6px;
+    font-size: 11px; line-height: 1.45; max-width: 310px; box-shadow: 0 8px 20px rgba(0,0,0,.25);
+  }
+  .tooltip .tt-head { font-weight: 700; color: #38bdf8; margin-bottom: 2px; }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="topbar">
+    <div class="brand">
+      <span>MethyScope</span>
+      <span id="modeBadge" class="badge">Local / Demo</span>
+    </div>
+
+    <div class="search-wrap">
+      <input id="locusInput" type="text" value="chr7:142060000-142210000" placeholder="chr7:142060000-142210000 or Gene" />
+      <button id="goBtn" class="btn primary">Go</button>
+      <div id="searchDrop" class="search-drop"></div>
+    </div>
+
+    <select id="bookmarkSelect" title="Jump to bookmark"></select>
+
+    <button id="panLeftBtn" class="btn" title="Pan Left">&larr;</button>
+    <button id="panRightBtn" class="btn" title="Pan Right">&rarr;</button>
+    <button id="zoomInBtn" class="btn" title="Zoom In 2x">Zoom +</button>
+    <button id="zoomOutBtn" class="btn" title="Zoom Out 2x">Zoom &minus;</button>
+    <button id="zoomIn5Btn" class="btn" title="Zoom In 5x">5x +</button>
+
+    <span id="spanInfo" class="span-info">150.0 kb | Single-CpG</span>
+    <div class="spacer"></div>
+
+    <button id="exportSvgBtn" class="btn green">Export SVG</button>
+    <button id="exportPngBtn" class="btn">Export PNG</button>
+  </div>
+
+  <div class="main">
+    <aside class="sidebar">
+      <div>
+        <div class="sec-title"><span>Display Options</span></div>
+        <label class="chk-row"><input type="checkbox" id="optPoints" checked /> Single-CpG Scatter (&le;60 kb)</label>
+        <label class="chk-row"><input type="checkbox" id="optSmooth" checked /> Smooth Methylation Curve</label>
+        <label class="chk-row"><input type="checkbox" id="optPmdBg" checked /> PMD Background Shading</label>
+        <label class="chk-row"><input type="checkbox" id="optLasso" checked /> MethyLasso Domain Lane</label>
+        <label class="chk-row"><input type="checkbox" id="optSeekr" checked /> MethylSeekR Domain Lane</label>
+        <label class="chk-row"><input type="checkbox" id="optGlyphs" checked /> 4-Caller DMR Glyphs</label>
+      </div>
+
+      <div>
+        <div class="sec-title">
+          <span>Samples (MethylSeekR + Domains)</span>
+          <a href="#" id="toggleAllSamples" style="font-size:10px;color:#2A5CAA;text-decoration:none;">All/Min</a>
+        </div>
+        <div id="sampleList"></div>
+      </div>
+
+      <div>
+        <div class="sec-title"><span>DMR Contrasts (4 Callers)</span></div>
+        <div id="contrastList"></div>
+      </div>
+
+      <div>
+        <div class="sec-title"><span>Local Files (Windows / Offline)</span></div>
+        <div id="dropZone" class="dropzone">
+          <strong>Drop .bw / .bed / .bedGraph / .gz</strong>
+          <small>100% client-side, zero upload. Auto-detects BigWig, Domains, or DMRs by filename.</small>
+          <input id="fileInput" type="file" multiple style="display:none" accept=".bw,.bigwig,.bed,.bedgraph,.bg,.tsv,.gz" />
+        </div>
+      </div>
+
+      <div>
+        <div class="sec-title"><span>Legend</span></div>
+        <div class="legend-grid">
+          <div class="leg-item"><span class="swatch" style="background:#E8A02F"></span>PMD</div>
+          <div class="leg-item"><span class="swatch" style="background:#1A9E76"></span>UMR</div>
+          <div class="leg-item"><span class="swatch" style="background:#3B82F6"></span>LMR</div>
+          <div class="leg-item"><span class="swatch" style="background:#7B68AE"></span>DMV</div>
+          <div class="leg-item"><span class="swatch" style="background:#C13832"></span>Hyper DMR</div>
+          <div class="leg-item"><span class="swatch" style="background:#2A5CAA"></span>Hypo DMR</div>
+        </div>
+        <div style="margin-top:6px;font-size:10px;color:#475569;line-height:1.5;">
+          <strong>DMR Callers:</strong> &#9644; Consensus &nbsp; &#9679; DSS &nbsp; &#9632; dmrseq &nbsp; &#9650; MethyLasso &nbsp; &#9670; metilene
+        </div>
+      </div>
+    </aside>
+
+    <div class="viewport-wrap">
+      <div id="canvasScroll" class="canvas-scroll">
+        <canvas id="genomeCanvas"></canvas>
+      </div>
+      <div class="statusbar">
+        <span id="statusText">Drag to pan | Wheel to zoom | Shift + Drag to box-zoom | Hover for details</span>
+        <span id="genomeBadge">mm39</span>
+      </div>
+    </div>
+  </div>
+</div>
+<div id="tooltip" class="tooltip"></div>
+
+<script>
+(() => {
+  "use strict";
+
+  // ============================================================================
+  // Visual Constants (Aligned with palette_ng_v4.R)
+  // ============================================================================
+  const DOMAIN_COLORS = {
+    PMD: "#E8A02F",
+    UMR: "#1A9E76",
+    LMR: "#3B82F6",
+    DMV: "#7B68AE",
+    HMR: "#0E7490",
+    REG: "#64748B",
+  };
+  const DMR_COLORS = { Hyper: "#C13832", Hypo: "#2A5CAA" };
+  const CALLER_GLYPHS = {
+    Consensus: "bar",
+    DSS: "circle",
+    dmrseq: "square",
+    MethyLasso: "triangle",
+    metilene: "diamond",
+  };
+
+  const LABEL_W = 152;
+  const RIGHT_PAD = 18;
+  const RULER_H = 26;
+  const GENE_H = 38;
+  const CGI_H = 14;
+  const METH_LANE_H = 68;
+  const DOM_LANE_H = 14;
+  const SAMPLE_GAP = 8;
+  const DMR_SUB_H = 15;
+  const CONTRAST_HDR_H = 18;
+  const CONTRAST_GAP = 8;
+
+  // ============================================================================
+  // Deterministic Seeded PRNG & Built-in mm39 Demo Generator
+  // ============================================================================
+  function mulberry32(seed) {
+    let a = seed >>> 0;
+    return function() {
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  const DEMO_BOOKMARKS = [
+    { label: "H19 / Igf2 ICR (chr7, 150 kb)", locus: "chr7:142060000-142210000" },
+    { label: "Meg3 / Dlk1 IG-DMR (chr12, 200 kb)", locus: "chr12:109400000-109600000" },
+    { label: "Nanog Pluripotency Locus (chr6, 80 kb)", locus: "chr6:122680000-122760000" },
+  ];
+
+  const DEMO_GENES = [
+    { name: "H19", chrom: "chr7", start: 142129262, end: 142131886, strand: "-", exons: [[142129262,142129800],[142130100,142130600],[142131200,142131886]] },
+    { name: "Igf2", chrom: "chr7", start: 142190200, end: 142205800, strand: "-", exons: [[142190200,142193100],[142198500,142199400],[142204200,142205800]] },
+    { name: "Meg3", chrom: "chr12", start: 109500500, end: 109536000, strand: "+", exons: [[109500500,109501800],[109506200,109507100],[109515400,109517200],[109531000,109536000]] },
+    { name: "Dlk1", chrom: "chr12", start: 109412000, end: 109421000, strand: "+", exons: [[109412000,109413200],[109415800,109416900],[109419200,109421000]] },
+    { name: "Nanog", chrom: "chr6", start: 122707500, end: 122714600, strand: "+", exons: [[122707500,122708200],[122709800,122710500],[122712100,122714600]] },
+    { name: "Dppa3", chrom: "chr6", start: 122684000, end: 122688500, strand: "+", exons: [[122684000,122685100],[122686900,122688500]] },
+  ];
+
+  const DEMO_CGI = [
+    { chrom: "chr7", start: 142133885, end: 142136283, label: "H19_Igf2_ICR" },
+    { chrom: "chr7", start: 142191000, end: 142192800, label: "Igf2_CGI" },
+    { chrom: "chr12", start: 109492765, end: 109496915, label: "Meg3_Dlk1_IGDMR" },
+    { chrom: "chr12", start: 109500200, end: 109502600, label: "Meg3_Prom_CGI" },
+    { chrom: "chr6", start: 122707100, end: 122708300, label: "Nanog_Prom" },
+  ];
+
+  const DEMO_SAMPLES = [
+    { id: "TBLC_WT",     group: "Arm 1: WT Dev",     color: "#2A5CAA", domain_sources: ["MethyLasso","MethylSeekR"], base: 72, pmd: false },
+    { id: "ESC_WT",      group: "Arm 1: WT Dev",     color: "#2A5CAA", domain_sources: ["MethyLasso","MethylSeekR"], base: 34, pmd: false },
+    { id: "EpiLC_WT",    group: "Arm 1: WT Dev",     color: "#2A5CAA", domain_sources: ["MethyLasso","MethylSeekR"], base: 64, pmd: false },
+    { id: "NPC_WT",      group: "Arm 1: WT Dev",     color: "#2A5CAA", domain_sources: ["MethyLasso","MethylSeekR"], base: 86, pmd: true  },
+    { id: "ESC_3abKO",   group: "Arm 2: DNMT KO",    color: "#1A9E76", domain_sources: ["MethyLasso","MethylSeekR"], base: 4,  pmd: false },
+    { id: "EpiLC_P6KO",  group: "Arm 3: PRMT6 Gen.", color: "#E8A02F", domain_sources: ["MethyLasso","MethylSeekR"], base: 79, pmd: true  },
+    { id: "EpiSC_EPZ15", group: "Arm 4: PRMT6i EPZ", color: "#7B68AE", domain_sources: ["MethyLasso","MethylSeekR"], base: 83, pmd: true  },
+  ];
+
+  const DEMO_CONTRASTS = [
+    { id: "C05_NPC_vs_ESC",        dir: "Hyper", callers: ["Consensus","DSS","dmrseq","MethyLasso","metilene"] },
+    { id: "C15_EpiLC_3abKO_vs_WT", dir: "Hypo",  callers: ["Consensus","DSS","dmrseq","MethyLasso","metilene"] },
+    { id: "C23_EpiLC_P6KO_vs_WT",  dir: "Hyper", callers: ["Consensus","DSS","dmrseq","MethyLasso","metilene"] },
+  ];
+
+  function generateDemoRegion(chrom, start, end, activeSamples, activeContrasts) {
+    const span = end - start;
+    const isPoints = span <= 60000;
+    const genes = DEMO_GENES.filter(g => g.chrom === chrom && g.end > start && g.start < end);
+    const cgi = DEMO_CGI.filter(c => c.chrom === chrom && c.end > start && c.start < end);
+
+    // Define locus-specific valleys (ICRs / promoters)
+    const valleys = cgi.map(c => ({ s: c.start, e: c.end, label: c.label }));
+    const samplesOut = {};
+
+    for (const sid of activeSamples) {
+      const meta = DEMO_SAMPLES.find(x => x.id === sid);
+      if (!meta) continue;
+      const rng = mulberry32(sid.split("").reduce((a, ch) => a * 31 + ch.charCodeAt(0), 17) ^ (start & 0xffff));
+
+      // Synthetic methylation profile
+      const evalMeth = (pos) => {
+        let v = meta.base + 7 * Math.sin(pos / 11000) + 4 * Math.cos(pos / 3700);
+        // PMD dip in distal region
+        if (meta.pmd && ((pos % 140000) > 85000 || (chrom === "chr7" && pos > 142155000 && pos < 142195000))) {
+          v -= 22;
+        }
+        for (const val of valleys) {
+          if (pos >= val.s - 1500 && pos <= val.e + 1500) {
+            if (meta.id === "ESC_3abKO") v = 1.5;
+            else if (meta.id === "NPC_WT" || meta.id === "EpiSC_EPZ15") v = Math.min(v, 30);
+            else if (meta.id === "EpiLC_P6KO" && chrom === "chr7") v = Math.min(v, 29);
+            else if (meta.id === "EpiLC_P6KO" && chrom === "chr12") v = Math.min(v, 6);
+            else v = Math.min(v, 11);
+          }
+        }
+        return Math.max(0, Math.min(100, v));
+      };
+
+      let methObj;
+      if (isPoints) {
+        const nPts = Math.min(900, Math.max(120, Math.floor(span / 85)));
+        const pts = [];
+        for (let i = 0; i < nPts; i++) {
+          const p = Math.round(start + (i + rng() * 0.8) * (span / nPts));
+          const val = Math.max(0, Math.min(100, evalMeth(p) + (rng() - 0.5) * (meta.id === "ESC_3abKO" ? 5 : 22)));
+          pts.push([p, Math.round(val * 10) / 10]);
+        }
+        methObj = { mode: "points", points: pts };
+      } else {
+        const nBins = 360;
+        const bins = [];
+        for (let i = 0; i < nBins; i++) {
+          const p = Math.round(start + (i + 0.5) * (span / nBins));
+          const m = evalMeth(p) + (rng() - 0.5) * 4;
+          const lo = Math.max(0, m - 12);
+          const hi = Math.min(100, m + 12);
+          bins.push([p, Math.round(m * 10) / 10, Math.round(lo * 10) / 10, Math.round(hi * 10) / 10]);
+        }
+        methObj = { mode: "binned", bins };
+      }
+
+      // Dual-source Domains (MethyLasso vs MethylSeekR)
+      const lasso = [];
+      const seekr = [];
+      if (meta.pmd) {
+        const pmdS = chrom === "chr7" ? 142155000 : (chrom === "chr12" ? 109530000 : start + Math.round(span * 0.55));
+        const pmdE = pmdS + 42000;
+        if (pmdE > start && pmdS < end) {
+          lasso.push({ start: pmdS, end: pmdE, state: "PMD", score: 56 });
+          seekr.push({ start: pmdS + 1400, end: pmdE - 1800, state: "PMD", score: 58 });
+        }
+      }
+      if (meta.id === "ESC_3abKO") {
+        lasso.push({ start: start + Math.round(span * 0.08), end: end - Math.round(span * 0.08), state: "DMV", score: 3.1 });
+        seekr.push({ start: start + Math.round(span * 0.10), end: end - Math.round(span * 0.10), state: "UMR", score: 3.4 });
+      } else {
+        for (const val of valleys) {
+          lasso.push({ start: val.s - 800, end: val.e + 800, state: (val.e - val.s) > 3000 ? "DMV" : "UMR", score: 12 });
+          seekr.push({ start: val.s - 300, end: val.e + 450, state: "UMR", score: 13 });
+        }
+        // Add synthetic enhancer LMRs
+        const step = 28000;
+        const first = Math.floor(start / step) * step;
+        for (let x = first; x < end; x += step) {
+          const ls = x + 6000, le = ls + 2400;
+          if (le > start && ls < end && !valleys.some(v => Math.abs(v.s - ls) < 6000)) {
+            lasso.push({ start: ls, end: le, state: "LMR", score: 32 });
+            if (((x / step) | 0) % 2 === 0) {
+              seekr.push({ start: ls + 180, end: le - 120, state: "LMR", score: 34 });
+            }
+          }
+        }
+      }
+      samplesOut[sid] = { methylation: methObj, domains: { MethyLasso: lasso, MethylSeekR: seekr } };
+    }
+
+    const contrastsOut = {};
+    for (const cid of activeContrasts) {
+      const cmeta = DEMO_CONTRASTS.find(x => x.id === cid);
+      if (!cmeta) continue;
+      const dmrMap = { Consensus: [], DSS: [], dmrseq: [], MethyLasso: [], metilene: [] };
+      const anchors = [];
+      for (const val of valleys) anchors.push([val.s - 400, val.e + 400]);
+      const step = 22000;
+      const first = Math.floor(start / step) * step;
+      for (let x = first; x < end; x += step) {
+        anchors.push([x + 5500, x + 7600]);
+        if (cid !== "C23_EpiLC_P6KO_vs_WT") anchors.push([x + 14000, x + 16800]);
+      }
+      anchors.forEach(([s, e], idx) => {
+        if (e <= start || s >= end) return;
+        const delta = cmeta.dir === "Hyper" ? +(24 + (idx % 5) * 7.5) : -(28 + (idx % 4) * 9.2);
+        const rec = (ds, de) => ({ start: ds, end: de, direction: cmeta.dir, delta, qval: 1e-6, label: `${cmeta.dir} (${delta > 0 ? "+" : ""}${delta.toFixed(1)}%)` });
+        dmrMap.dmrseq.push(rec(s - 120, e + 150));
+        dmrMap.MethyLasso.push(rec(s + 60, e - 50));
+        if (idx % 3 !== 2) dmrMap.DSS.push(rec(s, e));
+        if (idx % 2 === 0) dmrMap.metilene.push(rec(s + 140, e - 140));
+        // Consensus >= 2 tools
+        dmrMap.Consensus.push(rec(s, e));
+      });
+      contrastsOut[cid] = dmrMap;
+    }
+
+    return { chrom, start, end, genes, cgi, samples: samplesOut, contrasts: contrastsOut };
+  }
+
+  // ============================================================================
+  // Client-Side Pure JS BigWig & BED/TSV Parser (Windows Zero-Install Offline)
+  // ============================================================================
+  async function inflateZlib(uint8) {
+    if (typeof DecompressionStream === "undefined") {
+      throw new Error("Browser lacks DecompressionStream API (use modern Chrome/Edge).");
+    }
+    const ds = new DecompressionStream("deflate");
+    const writer = ds.writable.getWriter();
+    writer.write(uint8);
+    writer.close();
+    const resp = new Response(ds.readable);
+    return new Uint8Array(await resp.arrayBuffer());
+  }
+
+  async function gunzipFile(file) {
+    const ds = new DecompressionStream("gzip");
+    const stream = file.stream().pipeThrough(ds);
+    return await new Response(stream).text();
+  }
+
+  class ClientBigWig {
+    constructor(file) {
+      this.file = file;
+      this.le = true;
+      this.chroms = {};
+      this.uncompBuf = 0;
+      this.fullIndexOffset = 0;
+    }
+    async readSlice(offset, len) {
+      const buf = await this.file.slice(offset, offset + len).arrayBuffer();
+      return new DataView(buf);
+    }
+    u64(dv, off) {
+      const lo = dv.getUint32(off, this.le);
+      const hi = dv.getUint32(off + 4, this.le);
+      return this.le ? (hi * 4294967296 + lo) : (lo * 4294967296 + hi);
+    }
+    async init() {
+      const hdr = await this.readSlice(0, 64);
+      const magicLE = hdr.getUint32(0, true);
+      if (magicLE === 0x888FFC26) this.le = true;
+      else if (magicLE === 0x26FC8F88) this.le = false;
+      else throw new Error("Not a valid BigWig file");
+      const chromTreeOffset = this.u64(hdr, 8);
+      this.fullIndexOffset = this.u64(hdr, 24);
+      this.uncompBuf = hdr.getUint32(52, this.le);
+      await this.parseChromTree(chromTreeOffset);
+    }
+    async parseChromTree(off) {
+      const h = await this.readSlice(off, 32);
+      const keySize = h.getUint32(8, this.le);
+      const valSize = h.getUint32(12, this.le);
+      await this.walkBpt(off + 32, keySize, valSize);
+    }
+    async walkBpt(off, keySize, valSize) {
+      const n = await this.readSlice(off, 4);
+      const isLeaf = n.getUint8(0);
+      const count = n.getUint16(2, this.le);
+      if (isLeaf) {
+        const recLen = keySize + valSize;
+        const buf = await this.readSlice(off + 4, count * recLen);
+        const dec = new TextDecoder();
+        for (let i = 0; i < count; i++) {
+          const base = i * recLen;
+          const bytes = new Uint8Array(buf.buffer, buf.byteOffset + base, keySize);
+          const nul = bytes.indexOf(0);
+          const name = dec.decode(nul >= 0 ? bytes.subarray(0, nul) : bytes);
+          const cid = buf.getUint32(base + keySize, this.le);
+          const csize = buf.getUint32(base + keySize + 4, this.le);
+          this.chroms[name] = { cid, csize };
+        }
+      } else {
+        const recLen = keySize + 8;
+        const buf = await this.readSlice(off + 4, count * recLen);
+        const kids = [];
+        for (let i = 0; i < count; i++) kids.push(this.u64(buf, i * recLen + keySize));
+        for (const k of kids) await this.walkBpt(k, keySize, valSize);
+      }
+    }
+    resolveChrom(c) {
+      if (this.chroms[c]) return c;
+      if (c.startsWith("chr") && this.chroms[c.slice(3)]) return c.slice(3);
+      if (!c.startsWith("chr") && this.chroms["chr" + c]) return "chr" + c;
+      return null;
+    }
+    async fetchLOD(chrom, start, end, bins = 400) {
+      const rc = this.resolveChrom(chrom);
+      if (!rc) return { mode: "points", points: [] };
+      const { cid } = this.chroms[rc];
+      const blocks = [];
+      await this.walkRtree(this.fullIndexOffset + 48, cid, start, end, blocks);
+      const ivs = [];
+      for (const [doff, dsize] of blocks) {
+        const rawBuf = new Uint8Array(await this.file.slice(doff, doff + dsize).arrayBuffer());
+        const data = this.uncompBuf > 0 ? await inflateZlib(rawBuf) : rawBuf;
+        const dv = new DataView(data.buffer, data.byteOffset, data.byteLength);
+        if (dv.byteLength < 24) continue;
+        const bcid = dv.getUint32(0, this.le);
+        const bstart = dv.getUint32(4, this.le);
+        const bstep = dv.getUint32(12, this.le);
+        const bspan = dv.getUint32(16, this.le);
+        const btype = dv.getUint8(20);
+        const cnt = dv.getUint16(22, this.le);
+        if (bcid !== cid) continue;
+        let p = 24;
+        if (btype === 1) {
+          for (let i = 0; i < cnt; i++) {
+            const s = dv.getUint32(p, this.le), e = dv.getUint32(p + 4, this.le), v = dv.getFloat32(p + 8, this.le);
+            p += 12;
+            if (e > start && s < end) ivs.push([Math.round(0.5 * (s + e)), v]);
+          }
+        } else if (btype === 2) {
+          for (let i = 0; i < cnt; i++) {
+            const s = dv.getUint32(p, this.le), v = dv.getFloat32(p + 4, this.le);
+            p += 8;
+            if (s + bspan > start && s < end) ivs.push([Math.round(s + 0.5 * bspan), v]);
+          }
+        } else if (btype === 3) {
+          let cur = bstart;
+          for (let i = 0; i < cnt; i++) {
+            const v = dv.getFloat32(p, this.le);
+            p += 4;
+            if (cur + bspan > start && cur < end) ivs.push([Math.round(cur + 0.5 * bspan), v]);
+            cur += bstep;
+          }
+        }
+      }
+      if (!ivs.length) return { mode: "points", points: [] };
+      let maxV = 0;
+      for (let i = 0; i < Math.min(200, ivs.length); i++) if (ivs[i][1] > maxV) maxV = ivs[i][1];
+      const mult = maxV <= 1.05 ? 100 : 1;
+      const span = end - start;
+      if (span <= 60000) {
+        const step = Math.max(1, ivs.length / 2200);
+        const pts = [];
+        for (let idx = 0; idx < ivs.length; idx += step) {
+          const r = ivs[Math.floor(idx)];
+          pts.push([r[0], Math.round(r[1] * mult * 10) / 10]);
+        }
+        return { mode: "points", points: pts };
+      }
+      const sums = new Float64Array(bins), cnts = new Uint32Array(bins);
+      const mins = new Float64Array(bins).fill(1e9), maxs = new Float64Array(bins).fill(-1e9);
+      const bw = span / bins;
+      for (const [pos, rawV] of ivs) {
+        const v = rawV * mult;
+        const bi = Math.floor((pos - start) / bw);
+        if (bi >= 0 && bi < bins) {
+          sums[bi] += v; cnts[bi]++;
+          if (v < mins[bi]) mins[bi] = v;
+          if (v > maxs[bi]) maxs[bi] = v;
+        }
+      }
+      const out = [];
+      for (let i = 0; i < bins; i++) {
+        if (cnts[i] > 0) {
+          out.push([Math.round(start + (i + 0.5) * bw), Math.round((sums[i] / cnts[i]) * 10) / 10, Math.round(mins[i] * 10) / 10, Math.round(maxs[i] * 10) / 10]);
+        }
+      }
+      return { mode: "binned", bins: out };
+    }
+    async walkRtree(off, qcid, qs, qe, out) {
+      const h = await this.readSlice(off, 4);
+      const isLeaf = h.getUint8(0);
+      const count = h.getUint16(2, this.le);
+      if (isLeaf) {
+        const buf = await this.readSlice(off + 4, count * 32);
+        for (let i = 0; i < count; i++) {
+          const b = i * 32;
+          const sc = buf.getUint32(b, this.le), sb = buf.getUint32(b + 4, this.le);
+          const ec = buf.getUint32(b + 8, this.le), eb = buf.getUint32(b + 12, this.le);
+          if (!(ec < qcid || sc > qcid || (ec === qcid && eb <= qs) || (sc === qcid && sb >= qe))) {
+            out.push([this.u64(buf, b + 16), this.u64(buf, b + 24)]);
+          }
+        }
+      } else {
+        const buf = await this.readSlice(off + 4, count * 24);
+        const kids = [];
+        for (let i = 0; i < count; i++) {
+          const b = i * 24;
+          const sc = buf.getUint32(b, this.le), sb = buf.getUint32(b + 4, this.le);
+          const ec = buf.getUint32(b + 8, this.le), eb = buf.getUint32(b + 12, this.le);
+          if (!(ec < qcid || sc > qcid || (ec === qcid && eb <= qs) || (sc === qcid && sb >= qe))) {
+            kids.push(this.u64(buf, b + 16));
+          }
+        }
+        for (const k of kids) await this.walkRtree(k, qcid, qs, qe, out);
+      }
+    }
+  }
+
+  // ============================================================================
+  // Application State
+  // ============================================================================
+  const state = {
+    mode: "demo", // "server" | "demo"
+    genome: "mm39",
+    chrom: "chr7",
+    start: 142060000,
+    end: 142210000,
+    samples: [],
+    contrasts: [],
+    activeSamples: new Set(),
+    activeContrasts: new Set(),
+    localTracks: { bws: {}, domains: {}, dmrs: {} },
+    data: null,
+    layout: [],
+    hoverX: null,
+    hoverY: null,
+    drag: null,
+    boxZoom: null,
+    reqToken: 0,
+  };
+
+  // DOM refs
+  const canvas = document.getElementById("genomeCanvas");
+  const ctx = canvas.getContext("2d");
+  const tooltip = document.getElementById("tooltip");
+  const locusInput = document.getElementById("locusInput");
+  const bookmarkSelect = document.getElementById("bookmarkSelect");
+  const spanInfo = document.getElementById("spanInfo");
+  const statusText = document.getElementById("statusText");
+  const modeBadge = document.getElementById("modeBadge");
+  const searchDrop = document.getElementById("searchDrop");
+
+  function fmtBp(n) {
+    if (n >= 1e6) return (n / 1e6).toFixed(2) + " Mb";
+    if (n >= 1e3) return (n / 1e3).toFixed(1) + " kb";
+    return Math.round(n) + " bp";
+  }
+  function fmtCoord(n) { return Math.round(n).toLocaleString("en-US"); }
+  function normChrom(c) {
+    c = (c || "").trim();
+    if (!c) return "chr7";
+    if (c.toLowerCase().startsWith("chr")) return "chr" + c.slice(3);
+    if (/^(\d+|X|Y|M|MT)$/i.test(c)) return "chr" + c;
+    return c;
+  }
+
+  // ============================================================================
+  // Initialization (Auto-detect Server vs Standalone/Demo)
+  // ============================================================================
+  async function initApp() {
+    let manifest = null;
+    if (location.protocol.startsWith("http") && !location.hostname.endsWith(".github.io")) {
+      try {
+        const r = await fetch("/api/manifest", { cache: "no-store" });
+        if (r.ok) manifest = await r.json();
+      } catch (_) {}
+    }
+
+    if (manifest && manifest.mode === "server") {
+      state.mode = "server";
+      state.genome = manifest.genome || "mm39";
+      modeBadge.textContent = "Server: " + (manifest.project_name || "Live");
+      modeBadge.classList.add("server");
+      document.getElementById("genomeBadge").textContent = state.genome;
+      state.samples = manifest.samples || [];
+      state.contrasts = manifest.contrasts || [];
+      state.samples.slice(0, 6).forEach(s => state.activeSamples.add(s.id));
+      state.contrasts.slice(0, 3).forEach(c => state.activeContrasts.add(c.id));
+      populateBookmarks(manifest.bookmarks && manifest.bookmarks.length ? manifest.bookmarks : DEMO_BOOKMARKS);
+      if (manifest.default_locus) parseAndSetLocus(manifest.default_locus, false);
+    } else {
+      state.mode = "demo";
+      modeBadge.textContent = "Demo · synthetic";
+      state.samples = DEMO_SAMPLES.slice();
+      state.contrasts = DEMO_CONTRASTS.map(c => ({
+        id: c.id,
+        callers: c.callers.map(name => ({ name, glyph: CALLER_GLYPHS[name] || "circle" }))
+      }));
+      ["TBLC_WT","ESC_WT","EpiLC_WT","NPC_WT","ESC_3abKO","EpiLC_P6KO","EpiSC_EPZ15"].forEach(id => state.activeSamples.add(id));
+      DEMO_CONTRASTS.forEach(c => state.activeContrasts.add(c.id));
+      populateBookmarks(DEMO_BOOKMARKS);
+    }
+
+    renderSidebar();
+    await loadRegion();
+  }
+
+  function populateBookmarks(list) {
+    bookmarkSelect.innerHTML = "";
+    for (const b of list) {
+      const opt = document.createElement("option");
+      opt.value = b.locus;
+      opt.textContent = b.label;
+      bookmarkSelect.appendChild(opt);
+    }
+  }
+
+  function renderSidebar() {
+    const sDiv = document.getElementById("sampleList");
+    sDiv.innerHTML = "";
+    const byGroup = new Map();
+    for (const s of state.samples) {
+      const g = s.group || "Samples";
+      if (!byGroup.has(g)) byGroup.set(g, []);
+      byGroup.get(g).push(s);
+    }
+    for (const [grp, arr] of byGroup.entries()) {
+      const gl = document.createElement("div");
+      gl.className = "grp-label";
+      gl.textContent = grp;
+      sDiv.appendChild(gl);
+      for (const s of arr) {
+        const lbl = document.createElement("label");
+        lbl.className = "chk-row";
+        const cb = document.createElement("input");
+        cb.type = "checkbox";
+        cb.checked = state.activeSamples.has(s.id);
+        cb.addEventListener("change", () => {
+          if (cb.checked) state.activeSamples.add(s.id); else state.activeSamples.delete(s.id);
+          loadRegion();
+        });
+        const sw = document.createElement("span");
+        sw.className = "swatch";
+        sw.style.background = s.color || "#2A5CAA";
+        const tx = document.createElement("span");
+        tx.textContent = s.id;
+        lbl.append(cb, sw, tx);
+        sDiv.appendChild(lbl);
+      }
+    }
+
+    const cDiv = document.getElementById("contrastList");
+    cDiv.innerHTML = "";
+    for (const c of state.contrasts) {
+      const lbl = document.createElement("label");
+      lbl.className = "chk-row";
+      const cb = document.createElement("input");
+      cb.type = "checkbox";
+      cb.checked = state.activeContrasts.has(c.id);
+      cb.addEventListener("change", () => {
+        if (cb.checked) state.activeContrasts.add(c.id); else state.activeContrasts.delete(c.id);
+        loadRegion();
+      });
+      const tx = document.createElement("span");
+      tx.textContent = c.id;
+      lbl.append(cb, tx);
+      cDiv.appendChild(lbl);
+    }
+  }
+
+  // ============================================================================
+  // Data Fetching (Server API + Local Files + Demo)
+  // ============================================================================
+  async function loadRegion() {
+    const token = ++state.reqToken;
+    const span = state.end - state.start;
+    locusInput.value = `${state.chrom}:${Math.round(state.start)}-${Math.round(state.end)}`;
+    spanInfo.textContent = `${fmtBp(span)} | ${span <= 60000 ? "Single-CpG" : "Binned LOD"}`;
+
+    const sArr = Array.from(state.activeSamples);
+    const cArr = Array.from(state.activeContrasts);
+
+    let data;
+    if (state.mode === "server") {
+      statusText.textContent = "Fetching region from server...";
+      const url = `/api/region?chrom=${encodeURIComponent(state.chrom)}&start=${Math.round(state.start)}&end=${Math.round(state.end)}&samples=${encodeURIComponent(sArr.join(","))}&contrasts=${encodeURIComponent(cArr.join(","))}&bins=420`;
+      const resp = await fetch(url);
+      if (token !== state.reqToken) return;
+      data = await resp.json();
+      if (!resp.ok) { statusText.textContent = data.error || "Region unavailable"; return; }
+    } else if (state.mode === "local") {
+      data = {samples: {}, contrasts: {}, genes: [], cgi: []};
+    } else {
+      data = generateDemoRegion(state.chrom, state.start, state.end, sArr, cArr);
+    }
+
+    // Merge any locally dropped Windows files on top
+    for (const sid of sArr) {
+      if (state.localTracks.bws[sid]) {
+        const meth = await state.localTracks.bws[sid].fetchLOD(state.chrom, state.start, state.end, 400);
+        if (token !== state.reqToken) return;
+        data.samples[sid] = data.samples[sid] || { methylation: meth, domains: {} };
+        data.samples[sid].methylation = meth;
+      }
+      if (state.localTracks.domains[sid]) {
+        data.samples[sid] = data.samples[sid] || { methylation: { mode: "points", points: [] }, domains: {} };
+        for (const [src, arr] of Object.entries(state.localTracks.domains[sid])) {
+          data.samples[sid].domains[src] = arr.filter(r => r.chrom === state.chrom && r.end > state.start && r.start < state.end);
+        }
+      }
+    }
+    for (const cid of cArr) {
+      if (state.localTracks.dmrs[cid]) {
+        data.contrasts[cid] = data.contrasts[cid] || {};
+        for (const [caller, arr] of Object.entries(state.localTracks.dmrs[cid])) {
+          data.contrasts[cid][caller] = arr.filter(r => r.chrom === state.chrom && r.end > state.start && r.start < state.end);
+        }
+      }
+    }
+
+    state.data = data;
+    statusText.textContent = `Ready — ${state.chrom}:${fmtCoord(state.start)}-${fmtCoord(state.end)} (${fmtBp(span)})`;
+    drawAll();
+  }
+
+  // ============================================================================
+  // Smooth Curve Helper (Gaussian kernel smoothing on single CpG points)
+  // ============================================================================
+  function computeSmoothCurve(pts, start, end, nOut = 180) {
+    if (!pts || pts.length < 3) return [];
+    const span = end - start;
+    const sigma = Math.max(span / 85, 180);
+    const inv2s2 = 1 / (2 * sigma * sigma);
+    const out = [];
+    let jStart = 0;
+    for (let i = 0; i < nOut; i++) {
+      const x = start + (i + 0.5) * (span / nOut);
+      while (jStart < pts.length && pts[jStart][0] < x - 3 * sigma) jStart++;
+      let wSum = 0, vSum = 0;
+      for (let j = jStart; j < pts.length; j++) {
+        const dx = pts[j][0] - x;
+        if (dx > 3 * sigma) break;
+        const w = Math.exp(-dx * dx * inv2s2);
+        wSum += w;
+        vSum += w * pts[j][1];
+      }
+      if (wSum > 0.05) out.push([x, vSum / wSum]);
+    }
+    return out;
+  }
+
+  // ============================================================================
+  // Layout & Canvas Rendering
+  // ============================================================================
+  function computeLayout() {
+    const opts = getOpts();
+    const rows = [];
+    let y = 0;
+
+    rows.push({ kind: "ruler", y, h: RULER_H }); y += RULER_H;
+    rows.push({ kind: "genes", y, h: GENE_H }); y += GENE_H;
+    rows.push({ kind: "cgi",   y, h: CGI_H });  y += CGI_H + 6;
+
+    for (const s of state.samples) {
+      if (!state.activeSamples.has(s.id)) continue;
+      rows.push({ kind: "sample_meth", sample: s, y, h: METH_LANE_H });
+      y += METH_LANE_H;
+      if (opts.lasso) {
+        rows.push({ kind: "sample_dom", sample: s, source: "MethyLasso", y, h: DOM_LANE_H });
+        y += DOM_LANE_H;
+      }
+      if (opts.seekr) {
+        rows.push({ kind: "sample_dom", sample: s, source: "MethylSeekR", y, h: DOM_LANE_H });
+        y += DOM_LANE_H;
+      }
+      y += SAMPLE_GAP;
+    }
+
+    for (const c of state.contrasts) {
+      if (!state.activeContrasts.has(c.id)) continue;
+      rows.push({ kind: "contrast_hdr", contrast: c, y, h: CONTRAST_HDR_H });
+      y += CONTRAST_HDR_H;
+      const callers = (c.callers && c.callers.length)
+        ? c.callers
+        : ["Consensus","DSS","dmrseq","MethyLasso","metilene"].map(name => ({ name, glyph: CALLER_GLYPHS[name] }));
+      for (const cl of callers) {
+        rows.push({ kind: "dmr_lane", contrast: c, caller: cl.name, glyph: cl.glyph || CALLER_GLYPHS[cl.name] || "circle", y, h: DMR_SUB_H });
+        y += DMR_SUB_H;
+      }
+      y += CONTRAST_GAP;
+    }
+    return { rows, totalH: Math.max(360, y + 18) };
+  }
+
+  function getOpts() {
+    return {
+      points: document.getElementById("optPoints").checked,
+      smooth: document.getElementById("optSmooth").checked,
+      pmdBg:  document.getElementById("optPmdBg").checked,
+      lasso:  document.getElementById("optLasso").checked,
+      seekr:  document.getElementById("optSeekr").checked,
+      glyphs: document.getElementById("optGlyphs").checked,
+    };
+  }
+
+  function drawGlyphCanvas(c, kind, cx, cy, r, fill) {
+    c.fillStyle = fill;
+    c.strokeStyle = "#ffffff";
+    c.lineWidth = 0.8;
+    c.beginPath();
+    if (kind === "circle") {
+      c.arc(cx, cy, r, 0, Math.PI * 2);
+    } else if (kind === "square") {
+      c.rect(cx - r, cy - r, r * 2, r * 2);
+    } else if (kind === "triangle") {
+      c.moveTo(cx, cy - r - 0.5);
+      c.lineTo(cx + r + 0.5, cy + r);
+      c.lineTo(cx - r - 0.5, cy + r);
+      c.closePath();
+    } else if (kind === "diamond") {
+      c.moveTo(cx, cy - r - 0.6);
+      c.lineTo(cx + r + 0.6, cy);
+      c.lineTo(cx, cy + r + 0.6);
+      c.lineTo(cx - r - 0.6, cy);
+      c.closePath();
+    } else {
+      return;
+    }
+    c.fill();
+    c.stroke();
+  }
+
+  function drawAll() {
+    if (!state.data) return;
+    const wrapW = document.getElementById("canvasScroll").clientWidth || 960;
+    const { rows, totalH } = computeLayout();
+    state.layout = rows;
+
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = Math.round(wrapW * dpr);
+    canvas.height = Math.round(totalH * dpr);
+    canvas.style.width = wrapW + "px";
+    canvas.style.height = totalH + "px";
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    const plotX = LABEL_W;
+    const plotW = Math.max(200, wrapW - LABEL_W - RIGHT_PAD);
+    const span = state.end - state.start;
+    const xOf = (bp) => plotX + ((bp - state.start) / span) * plotW;
+    const opts = getOpts();
+
+    // Background
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, wrapW, totalH);
+    ctx.fillStyle = "#f8fafc";
+    ctx.fillRect(0, 0, LABEL_W - 1, totalH);
+    ctx.strokeStyle = "#e2e8f0";
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(LABEL_W - 0.5, 0); ctx.lineTo(LABEL_W - 0.5, totalH); ctx.stroke();
+
+    for (const row of rows) {
+      const y = row.y, h = row.h;
+
+      if (row.kind === "ruler") {
+        ctx.fillStyle = "#f1f5f9";
+        ctx.fillRect(plotX, y, plotW, h);
+        ctx.fillStyle = "#0f172a";
+        ctx.font = "bold 11px -apple-system, sans-serif";
+        ctx.fillText(state.chrom, 10, y + 17);
+
+        const nTicks = Math.max(4, Math.floor(plotW / 120));
+        const rawStep = span / nTicks;
+        const mag = Math.pow(10, Math.floor(Math.log10(rawStep)));
+        const step = [1, 2, 5, 10].map(m => m * mag).find(s => s >= rawStep) || rawStep;
+        const firstTick = Math.ceil(state.start / step) * step;
+
+        ctx.strokeStyle = "#94a3b8";
+        ctx.fillStyle = "#334155";
+        ctx.font = "10px ui-monospace, monospace";
+        for (let bp = firstTick; bp <= state.end; bp += step) {
+          const px = xOf(bp);
+          ctx.beginPath(); ctx.moveTo(px, y + h - 6); ctx.lineTo(px, y + h); ctx.stroke();
+          ctx.fillText((bp / 1e6).toFixed(span < 1e5 ? 4 : 3) + " Mb", px + 3, y + 15);
+        }
+        ctx.strokeStyle = "#cbd5e1";
+        ctx.beginPath(); ctx.moveTo(0, y + h - 0.5); ctx.lineTo(wrapW, y + h - 0.5); ctx.stroke();
+      }
+
+      else if (row.kind === "genes") {
+        ctx.fillStyle = "#334155";
+        ctx.font = "bold 10.5px -apple-system, sans-serif";
+        ctx.fillText("Genes (" + state.genome + ")", 10, y + 22);
+        const genes = state.data.genes || [];
+        ctx.save();
+        ctx.beginPath(); ctx.rect(plotX, y, plotW, h); ctx.clip();
+        genes.forEach((g, idx) => {
+          const gy = y + 10 + (idx % 2) * 16;
+          const x1 = Math.max(plotX, xOf(g.start));
+          const x2 = Math.min(plotX + plotW, xOf(g.end));
+          if (x2 < plotX || x1 > plotX + plotW) return;
+          ctx.strokeStyle = "#1e3a8a";
+          ctx.lineWidth = 1.3;
+          ctx.beginPath(); ctx.moveTo(x1, gy); ctx.lineTo(x2, gy); ctx.stroke();
+          ctx.fillStyle = "#1e3a8a";
+          for (const [es, ee] of (g.exons || [[g.start, g.end]])) {
+            const ex1 = xOf(es), ex2 = xOf(ee);
+            ctx.fillRect(ex1, gy - 4, Math.max(2, ex2 - ex1), 8);
+          }
+          ctx.fillStyle = "#0f172a";
+          ctx.font = "bold 9.5px -apple-system, sans-serif";
+          ctx.fillText(`${g.name} (${g.strand})`, Math.max(plotX + 2, x1), gy - 5 + (idx % 2 ? 15 : 0));
+        });
+        ctx.restore();
+        ctx.strokeStyle = "#e2e8f0";
+        ctx.beginPath(); ctx.moveTo(0, y + h - 0.5); ctx.lineTo(wrapW, y + h - 0.5); ctx.stroke();
+      }
+
+      else if (row.kind === "cgi") {
+        ctx.fillStyle = "#64748b";
+        ctx.font = "10px -apple-system, sans-serif";
+        ctx.fillText("CpG Islands / ICR", 10, y + 10);
+        ctx.save();
+        ctx.beginPath(); ctx.rect(plotX, y, plotW, h); ctx.clip();
+        for (const c of (state.data.cgi || [])) {
+          const cx1 = xOf(c.start), cx2 = xOf(c.end);
+          ctx.fillStyle = "#059669";
+          ctx.fillRect(cx1, y + 3, Math.max(2, cx2 - cx1), h - 6);
+        }
+        ctx.restore();
+        ctx.strokeStyle = "#cbd5e1";
+        ctx.beginPath(); ctx.moveTo(0, y + h - 0.5); ctx.lineTo(wrapW, y + h - 0.5); ctx.stroke();
+      }
+
+      else if (row.kind === "sample_meth") {
+        const s = row.sample;
+        const sdata = (state.data.samples || {})[s.id];
+        const col = s.color || "#2A5CAA";
+
+        // Left track header
+        ctx.fillStyle = col;
+        ctx.fillRect(0, y, 4, h);
+        ctx.fillStyle = "#0f172a";
+        ctx.font = "bold 11px -apple-system, sans-serif";
+        ctx.fillText(s.id, 10, y + 20);
+        ctx.fillStyle = "#64748b";
+        ctx.font = "9.5px -apple-system, sans-serif";
+        ctx.fillText(s.group || "", 10, y + 34);
+        ctx.fillText("5mC (%)", 10, y + 52);
+
+        // Y-axis gridlines (0, 50, 100%)
+        const padTop = 6, padBot = 6, innerH = h - padTop - padBot;
+        const yOf = (pct) => y + padTop + innerH * (1 - Math.max(0, Math.min(100, pct)) / 100);
+
+        ctx.strokeStyle = "#f1f5f9";
+        ctx.lineWidth = 1;
+        for (const lvl of [0, 50, 100]) {
+          const gy = yOf(lvl);
+          ctx.beginPath(); ctx.moveTo(plotX, gy); ctx.lineTo(plotX + plotW, gy); ctx.stroke();
+        }
+        ctx.fillStyle = "#94a3b8";
+        ctx.font = "8.5px ui-monospace, monospace";
+        ctx.fillText("100", LABEL_W - 22, yOf(100) + 3);
+        ctx.fillText("50",  LABEL_W - 17, yOf(50) + 3);
+        ctx.fillText("0",   LABEL_W - 11, yOf(0) + 3);
+
+        ctx.save();
+        ctx.beginPath(); ctx.rect(plotX, y, plotW, h); ctx.clip();
+
+        // PMD background shading (MethylSeekR signature)
+        if (opts.pmdBg && sdata && sdata.domains) {
+          const pmds = (sdata.domains.MethyLasso || sdata.domains.MethylSeekR || []).filter(d => d.state === "PMD");
+          ctx.fillStyle = "rgba(232, 160, 47, 0.16)";
+          for (const p of pmds) {
+            const x1 = xOf(p.start), x2 = xOf(p.end);
+            ctx.fillRect(x1, y + 1, Math.max(2, x2 - x1), h - 2);
+          }
+        }
+
+        // Methylation points or binned ribbon
+        if (sdata && sdata.methylation) {
+          const m = sdata.methylation;
+          if (m.mode === "points" && m.points && m.points.length) {
+            if (opts.points) {
+              ctx.fillStyle = col;
+              ctx.globalAlpha = 0.55;
+              for (const [bp, val] of m.points) {
+                const px = xOf(bp), py = yOf(val);
+                ctx.beginPath(); ctx.arc(px, py, 1.75, 0, Math.PI * 2); ctx.fill();
+              }
+              ctx.globalAlpha = 1.0;
+            }
+            if (opts.smooth) {
+              const curve = computeSmoothCurve(m.points, state.start, state.end, 180);
+              if (curve.length > 1) {
+                ctx.strokeStyle = "#0f172a";
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                curve.forEach(([bp, val], i) => {
+                  const px = xOf(bp), py = yOf(val);
+                  if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+                });
+                ctx.stroke();
+              }
+            }
+          } else if (m.mode === "binned" && m.bins && m.bins.length) {
+            // Range ribbon
+            ctx.fillStyle = col;
+            ctx.globalAlpha = 0.18;
+            ctx.beginPath();
+            m.bins.forEach(([bp, _mean, _lo, hi], i) => {
+              const px = xOf(bp), py = yOf(hi);
+              if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+            });
+            for (let i = m.bins.length - 1; i >= 0; i--) {
+              ctx.lineTo(xOf(m.bins[i][0]), yOf(m.bins[i][2]));
+            }
+            ctx.closePath(); ctx.fill();
+            ctx.globalAlpha = 1.0;
+            // Mean line
+            ctx.strokeStyle = col;
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            m.bins.forEach(([bp, mean], i) => {
+              const px = xOf(bp), py = yOf(mean);
+              if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+            });
+            ctx.stroke();
+          }
+        }
+        ctx.restore();
+        ctx.strokeStyle = "#e2e8f0";
+        ctx.beginPath(); ctx.moveTo(0, y + h - 0.5); ctx.lineTo(wrapW, y + h - 0.5); ctx.stroke();
+      }
+
+      else if (row.kind === "sample_dom") {
+        const s = row.sample, src = row.source;
+        const sdata = (state.data.samples || {})[s.id];
+        ctx.fillStyle = "#475569";
+        ctx.font = "9.5px -apple-system, sans-serif";
+        ctx.fillText("  \u2514 " + src, 12, y + 10.5);
+
+        ctx.fillStyle = "#fafafa";
+        ctx.fillRect(plotX, y, plotW, h);
+        ctx.save();
+        ctx.beginPath(); ctx.rect(plotX, y, plotW, h); ctx.clip();
+        const doms = (sdata && sdata.domains && sdata.domains[src]) ? sdata.domains[src] : [];
+        for (const d of doms) {
+          const x1 = xOf(d.start), x2 = xOf(d.end);
+          ctx.fillStyle = DOMAIN_COLORS[d.state] || DOMAIN_COLORS.REG;
+          ctx.fillRect(x1, y + 3, Math.max(2.5, x2 - x1), h - 6);
+        }
+        ctx.restore();
+        ctx.strokeStyle = "#e2e8f0";
+        ctx.beginPath(); ctx.moveTo(0, y + h - 0.5); ctx.lineTo(wrapW, y + h - 0.5); ctx.stroke();
+      }
+
+      else if (row.kind === "contrast_hdr") {
+        ctx.fillStyle = "#f1f5f9";
+        ctx.fillRect(0, y, wrapW, h);
+        ctx.fillStyle = "#0f172a";
+        ctx.font = "bold 10.5px -apple-system, sans-serif";
+        ctx.fillText("DMR | " + row.contrast.id, 10, y + 13);
+        ctx.strokeStyle = "#cbd5e1";
+        ctx.beginPath(); ctx.moveTo(0, y + h - 0.5); ctx.lineTo(wrapW, y + h - 0.5); ctx.stroke();
+      }
+
+      else if (row.kind === "dmr_lane") {
+        const cid = row.contrast.id, caller = row.caller, glyph = row.glyph;
+        ctx.fillStyle = "#334155";
+        ctx.font = "9.5px -apple-system, sans-serif";
+        const gSym = glyph === "circle" ? "\u25CF " : glyph === "square" ? "\u25A0 " : glyph === "triangle" ? "\u25B2 " : glyph === "diamond" ? "\u25C6 " : "\u25AC ";
+        ctx.fillText("  " + gSym + caller, 12, y + 11);
+
+        ctx.save();
+        ctx.beginPath(); ctx.rect(plotX, y, plotW, h); ctx.clip();
+        const dmrs = (state.data.contrasts && state.data.contrasts[cid] && state.data.contrasts[cid][caller]) || [];
+        const cy = y + h / 2;
+        for (const d of dmrs) {
+          const x1 = xOf(d.start), x2 = xOf(d.end);
+          const col = DMR_COLORS[d.direction] || DMR_COLORS.Hyper;
+          const w = Math.max(2.5, x2 - x1);
+          // Horizontal segment scaled to true genomic length
+          ctx.fillStyle = col;
+          ctx.fillRect(x1, cy - 2.2, w, 4.4);
+          // Caller glyph marker at segment midpoint
+          if (opts.glyphs && glyph !== "bar") {
+            drawGlyphCanvas(ctx, glyph, x1 + w / 2, cy, 3.3, col);
+          }
+        }
+        ctx.restore();
+        ctx.strokeStyle = "#f1f5f9";
+        ctx.beginPath(); ctx.moveTo(0, y + h - 0.5); ctx.lineTo(wrapW, y + h - 0.5); ctx.stroke();
+      }
+    }
+
+    // Box-zoom overlay
+    if (state.boxZoom) {
+      const bx1 = Math.min(state.boxZoom.x0, state.boxZoom.x1);
+      const bx2 = Math.max(state.boxZoom.x0, state.boxZoom.x1);
+      ctx.fillStyle = "rgba(42, 92, 170, 0.16)";
+      ctx.fillRect(bx1, 0, bx2 - bx1, totalH);
+      ctx.strokeStyle = "#2A5CAA";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(bx1 + 0.5, 0.5, bx2 - bx1 - 1, totalH - 1);
+    }
+
+    // Synchronized vertical crosshair
+    if (state.hoverX !== null && state.hoverX >= plotX && state.hoverX <= plotX + plotW) {
+      ctx.strokeStyle = "rgba(15, 23, 42, 0.35)";
+      ctx.setLineDash([3, 3]);
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(state.hoverX + 0.5, 0); ctx.lineTo(state.hoverX + 0.5, totalH); ctx.stroke();
+      ctx.setLineDash([]);
+    }
+  }
+
+  // ============================================================================
+  // 1:1 Pure Vector SVG Exporter (Publication-Ready)
+  // ============================================================================
+  function exportSVG() {
+    if (!state.data) return;
+    const wrapW = Math.max(960, document.getElementById("canvasScroll").clientWidth || 1000);
+    const { rows, totalH } = computeLayout();
+    const plotX = LABEL_W, plotW = wrapW - LABEL_W - RIGHT_PAD;
+    const span = state.end - state.start;
+    const xOf = (bp) => +(plotX + ((bp - state.start) / span) * plotW).toFixed(2);
+    const opts = getOpts();
+    const esc = (s) => String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+
+    const els = [];
+    els.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${wrapW}" height="${totalH}" viewBox="0 0 ${wrapW} ${totalH}" font-family="Arial, Helvetica, sans-serif">`);
+    els.push(`<defs><clipPath id="plotClip"><rect x="${plotX}" y="0" width="${plotW}" height="${totalH}"/></clipPath></defs>`);
+    els.push(`<rect width="${wrapW}" height="${totalH}" fill="#ffffff"/>`);
+    els.push(`<rect width="${LABEL_W - 1}" height="${totalH}" fill="#f8fafc"/>`);
+    els.push(`<line x1="${LABEL_W}" y1="0" x2="${LABEL_W}" y2="${totalH}" stroke="#e2e8f0" stroke-width="1"/>`);
+
+    for (const row of rows) {
+      const y = row.y, h = row.h;
+      if (row.kind === "ruler") {
+        els.push(`<rect x="${plotX}" y="${y}" width="${plotW}" height="${h}" fill="#f1f5f9"/>`);
+        els.push(`<text x="10" y="${y + 17}" font-size="11" font-weight="bold" fill="#0f172a">${esc(state.chrom)}</text>`);
+        const nTicks = Math.max(4, Math.floor(plotW / 120));
+        const rawStep = span / nTicks;
+        const mag = Math.pow(10, Math.floor(Math.log10(rawStep)));
+        const step = [1, 2, 5, 10].map(m => m * mag).find(s => s >= rawStep) || rawStep;
+        for (let bp = Math.ceil(state.start / step) * step; bp <= state.end; bp += step) {
+          const px = xOf(bp);
+          els.push(`<line x1="${px}" y1="${y + h - 6}" x2="${px}" y2="${y + h}" stroke="#94a3b8" stroke-width="1"/>`);
+          els.push(`<text x="${px + 3}" y="${y + 15}" font-size="9.5" fill="#334155">${(bp / 1e6).toFixed(span < 1e5 ? 4 : 3)} Mb</text>`);
+        }
+      } else if (row.kind === "genes") {
+        els.push(`<text x="10" y="${y + 22}" font-size="10.5" font-weight="bold" fill="#334155">Genes (${esc(state.genome)})</text>`);
+        els.push(`<g clip-path="url(#plotClip)">`);
+        (state.data.genes || []).forEach((g, idx) => {
+          const gy = y + 10 + (idx % 2) * 16;
+          const x1 = xOf(g.start), x2 = xOf(g.end);
+          els.push(`<line x1="${x1}" y1="${gy}" x2="${x2}" y2="${gy}" stroke="#1e3a8a" stroke-width="1.3"/>`);
+          for (const [es, ee] of (g.exons || [[g.start, g.end]])) {
+            const ex1 = xOf(es), ex2 = xOf(ee);
+            els.push(`<rect x="${ex1}" y="${gy - 4}" width="${Math.max(2, ex2 - ex1).toFixed(2)}" height="8" fill="#1e3a8a"/>`);
+          }
+          els.push(`<text x="${Math.max(plotX + 2, x1)}" y="${gy - 5 + (idx % 2 ? 15 : 0)}" font-size="9.5" font-weight="bold" fill="#0f172a">${esc(g.name)} (${esc(g.strand)})</text>`);
+        });
+        els.push(`</g>`);
+      } else if (row.kind === "cgi") {
+        els.push(`<text x="10" y="${y + 10}" font-size="9.5" fill="#64748b">CpG Islands / ICR</text>`);
+        els.push(`<g clip-path="url(#plotClip)">`);
+        for (const c of (state.data.cgi || [])) {
+          const cx1 = xOf(c.start), cx2 = xOf(c.end);
+          els.push(`<rect x="${cx1}" y="${y + 3}" width="${Math.max(2, cx2 - cx1).toFixed(2)}" height="${h - 6}" fill="#059669"/>`);
+        }
+        els.push(`</g>`);
+      } else if (row.kind === "sample_meth") {
+        const s = row.sample, col = s.color || "#2A5CAA";
+        const sdata = (state.data.samples || {})[s.id];
+        const padTop = 6, innerH = h - 12;
+        const yOf = (pct) => +(y + padTop + innerH * (1 - Math.max(0, Math.min(100, pct)) / 100)).toFixed(2);
+        els.push(`<rect x="0" y="${y}" width="4" height="${h}" fill="${col}"/>`);
+        els.push(`<text x="10" y="${y + 20}" font-size="11" font-weight="bold" fill="#0f172a">${esc(s.id)}</text>`);
+        els.push(`<text x="10" y="${y + 34}" font-size="9.5" fill="#64748b">${esc(s.group || "")}</text>`);
+        for (const lvl of [0, 50, 100]) {
+          els.push(`<line x1="${plotX}" y1="${yOf(lvl)}" x2="${plotX + plotW}" y2="${yOf(lvl)}" stroke="#f1f5f9" stroke-width="1"/>`);
+        }
+        els.push(`<g clip-path="url(#plotClip)">`);
+        if (opts.pmdBg && sdata && sdata.domains) {
+          const pmds = (sdata.domains.MethyLasso || sdata.domains.MethylSeekR || []).filter(d => d.state === "PMD");
+          for (const p of pmds) {
+            const x1 = xOf(p.start), x2 = xOf(p.end);
+            els.push(`<rect x="${x1}" y="${y + 1}" width="${Math.max(2, x2 - x1).toFixed(2)}" height="${h - 2}" fill="#E8A02F" fill-opacity="0.16"/>`);
+          }
+        }
+        if (sdata && sdata.methylation) {
+          const m = sdata.methylation;
+          if (m.mode === "points" && m.points && m.points.length) {
+            if (opts.points) {
+              for (const [bp, val] of m.points) {
+                els.push(`<circle cx="${xOf(bp)}" cy="${yOf(val)}" r="1.6" fill="${col}" fill-opacity="0.55"/>`);
+              }
+            }
+            if (opts.smooth) {
+              const curve = computeSmoothCurve(m.points, state.start, state.end, 180);
+              if (curve.length > 1) {
+                const d = curve.map(([bp, val], i) => `${i === 0 ? "M" : "L"}${xOf(bp)},${yOf(val)}`).join(" ");
+                els.push(`<path d="${d}" fill="none" stroke="#0f172a" stroke-width="1.4"/>`);
+              }
+            }
+          } else if (m.mode === "binned" && m.bins && m.bins.length) {
+            const d = m.bins.map(([bp, mean], i) => `${i === 0 ? "M" : "L"}${xOf(bp)},${yOf(mean)}`).join(" ");
+            els.push(`<path d="${d}" fill="none" stroke="${col}" stroke-width="1.6"/>`);
+          }
+        }
+        els.push(`</g>`);
+      } else if (row.kind === "sample_dom") {
+        const s = row.sample, src = row.source;
+        const sdata = (state.data.samples || {})[s.id];
+        els.push(`<text x="14" y="${y + 10.5}" font-size="9" fill="#475569">${esc(src)}</text>`);
+        els.push(`<g clip-path="url(#plotClip)">`);
+        for (const d of ((sdata && sdata.domains && sdata.domains[src]) || [])) {
+          const x1 = xOf(d.start), x2 = xOf(d.end);
+          els.push(`<rect x="${x1}" y="${y + 3}" width="${Math.max(2.5, x2 - x1).toFixed(2)}" height="${h - 6}" fill="${DOMAIN_COLORS[d.state] || DOMAIN_COLORS.REG}"/>`);
+        }
+        els.push(`</g>`);
+      } else if (row.kind === "contrast_hdr") {
+        els.push(`<rect x="0" y="${y}" width="${wrapW}" height="${h}" fill="#f1f5f9"/>`);
+        els.push(`<text x="10" y="${y + 13}" font-size="10.5" font-weight="bold" fill="#0f172a">DMR | ${esc(row.contrast.id)}</text>`);
+      } else if (row.kind === "dmr_lane") {
+        const cid = row.contrast.id, caller = row.caller, glyph = row.glyph;
+        els.push(`<text x="14" y="${y + 11}" font-size="9.5" fill="#334155">${esc(caller)}</text>`);
+        els.push(`<g clip-path="url(#plotClip)">`);
+        const cy = +(y + h / 2).toFixed(2);
+        for (const d of ((state.data.contrasts && state.data.contrasts[cid] && state.data.contrasts[cid][caller]) || [])) {
+          const x1 = xOf(d.start), x2 = xOf(d.end);
+          const col = DMR_COLORS[d.direction] || DMR_COLORS.Hyper;
+          const w = Math.max(2.5, x2 - x1);
+          els.push(`<rect x="${x1}" y="${cy - 2.2}" width="${w.toFixed(2)}" height="4.4" fill="${col}"/>`);
+          if (opts.glyphs && glyph !== "bar") {
+            const cx = +(x1 + w / 2).toFixed(2), r = 3.2;
+            if (glyph === "circle") els.push(`<circle cx="${cx}" cy="${cy}" r="${r}" fill="${col}" stroke="#fff" stroke-width="0.7"/>`);
+            else if (glyph === "square") els.push(`<rect x="${cx - r}" y="${cy - r}" width="${r * 2}" height="${r * 2}" fill="${col}" stroke="#fff" stroke-width="0.7"/>`);
+            else if (glyph === "triangle") els.push(`<polygon points="${cx},${cy - r} ${cx + r},${cy + r} ${cx - r},${cy + r}" fill="${col}" stroke="#fff" stroke-width="0.7"/>`);
+            else if (glyph === "diamond") els.push(`<polygon points="${cx},${cy - r} ${cx + r},${cy} ${cx},${cy + r} ${cx - r},${cy}" fill="${col}" stroke="#fff" stroke-width="0.7"/>`);
+          }
+        }
+        els.push(`</g>`);
+      }
+      els.push(`<line x1="0" y1="${y + h}" x2="${wrapW}" y2="${y + h}" stroke="#e2e8f0" stroke-width="0.7"/>`);
+    }
+    els.push(`</svg>`);
+
+    const blob = new Blob([els.join("\n")], { type: "image/svg+xml;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `MethyScope_${state.chrom}_${Math.round(state.start)}-${Math.round(state.end)}.svg`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  }
+
+  // ============================================================================
+  // Navigation, Zoom, Pan, Box-Zoom & Hover Tooltip
+  // ============================================================================
+  function parseAndSetLocus(str, reload = true) {
+    const m = str.trim().replace(/,/g, "").match(/^([A-Za-z0-9_.-]+):(\d+)-(\d+)$/);
+    if (m) {
+      state.chrom = normChrom(m[1]);
+      state.start = Math.max(0, parseInt(m[2], 10));
+      state.end = Math.max(state.start + 500, parseInt(m[3], 10));
+      if (reload) loadRegion();
+      return true;
+    }
+    // Check demo genes
+    const dg = DEMO_GENES.find(g => g.name.toLowerCase() === str.trim().toLowerCase());
+    if (dg && state.mode === "demo") {
+      const pad = Math.max(15000, Math.round((dg.end - dg.start) * 1.5));
+      state.chrom = dg.chrom;
+      state.start = Math.max(0, dg.start - pad);
+      state.end = dg.end + pad;
+      if (reload) loadRegion();
+      return true;
+    }
+    return false;
+  }
+
+  function zoomFactor(factor, anchorRatio = 0.5) {
+    const span = state.end - state.start;
+    const newSpan = Math.max(1000, Math.min(50000000, span * factor));
+    const anchorBp = state.start + span * anchorRatio;
+    state.start = Math.max(0, anchorBp - newSpan * anchorRatio);
+    state.end = state.start + newSpan;
+    loadRegion();
+  }
+
+  function panRatio(ratio) {
+    const span = state.end - state.start;
+    const shift = span * ratio;
+    const ns = Math.max(0, state.start + shift);
+    state.start = ns;
+    state.end = ns + span;
+    loadRegion();
+  }
+
+  // Mouse interaction on Canvas
+  canvas.addEventListener("mousedown", (e) => {
+    const rect = canvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    if (x < LABEL_W) return;
+    if (e.shiftKey) {
+      state.boxZoom = { x0: x, x1: x };
+      canvas.classList.add("boxzoom");
+    } else {
+      state.drag = { x0: x, start0: state.start, end0: state.end };
+      canvas.classList.add("dragging");
+    }
+  });
+
+  window.addEventListener("mousemove", (e) => {
+    const rect = canvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    const plotW = Math.max(200, canvas.clientWidth - LABEL_W - RIGHT_PAD);
+
+    if (state.boxZoom) {
+      state.boxZoom.x1 = Math.max(LABEL_W, Math.min(LABEL_W + plotW, x));
+      drawAll();
+      return;
+    }
+    if (state.drag) {
+      const dx = x - state.drag.x0;
+      const span = state.drag.end0 - state.drag.start0;
+      const bpShift = -(dx / plotW) * span;
+      state.start = Math.max(0, state.drag.start0 + bpShift);
+      state.end = state.start + span;
+      drawAll();
+      return;
+    }
+
+    if (x >= LABEL_W && x <= LABEL_W + plotW && y >= 0 && y <= canvas.clientHeight) {
+      state.hoverX = x; state.hoverY = y;
+      updateTooltip(e.clientX, e.clientY, x, y, plotW);
+      drawAll();
+    } else {
+      if (state.hoverX !== null) {
+        state.hoverX = null;
+        tooltip.style.display = "none";
+        drawAll();
+      }
+    }
+  });
+
+  window.addEventListener("mouseup", () => {
+    if (state.boxZoom) {
+      const plotW = Math.max(200, canvas.clientWidth - LABEL_W - RIGHT_PAD);
+      const x1 = Math.min(state.boxZoom.x0, state.boxZoom.x1);
+      const x2 = Math.max(state.boxZoom.x0, state.boxZoom.x1);
+      state.boxZoom = null;
+      canvas.classList.remove("boxzoom");
+      if (x2 - x1 > 10) {
+        const span = state.end - state.start;
+        const ns = state.start + ((x1 - LABEL_W) / plotW) * span;
+        const ne = state.start + ((x2 - LABEL_W) / plotW) * span;
+        state.start = Math.max(0, ns);
+        state.end = Math.max(state.start + 500, ne);
+        loadRegion();
+      } else {
+        drawAll();
+      }
+    }
+    if (state.drag) {
+      state.drag = null;
+      canvas.classList.remove("dragging");
+      loadRegion();
+    }
+  });
+
+  canvas.addEventListener("wheel", (e) => {
+    const rect = canvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    if (x < LABEL_W) return;
+    e.preventDefault();
+    const plotW = Math.max(200, canvas.clientWidth - LABEL_W - RIGHT_PAD);
+    const ratio = Math.max(0, Math.min(1, (x - LABEL_W) / plotW));
+    zoomFactor(e.deltaY > 0 ? 1.35 : 0.74, ratio);
+  }, { passive: false });
+
+  const safeText = value => String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  function updateTooltip(cx, cy, x, y, plotW) {
+    const bp = Math.round(state.start + ((x - LABEL_W) / plotW) * (state.end - state.start));
+    const row = state.layout.find(r => y >= r.y && y < r.y + r.h);
+    if (!row || !state.data) { tooltip.style.display = "none"; return; }
+    let html = `<div class="tt-head">${safeText(state.chrom)}:${fmtCoord(bp)}</div>`;
+    if (row.kind === "sample_meth") {
+      const sdata = (state.data.samples || {})[row.sample.id];
+      html += `Sample: <b>${safeText(row.sample.id)}</b><br/>`;
+      if (sdata && sdata.methylation) {
+        const m = sdata.methylation;
+        const arr = m.mode === "points" ? (m.points || []) : (m.bins || []);
+        let best = null, bestD = 1e12;
+        for (const item of arr) {
+          const d = Math.abs(item[0] - bp);
+          if (d < bestD) { bestD = d; best = item; }
+        }
+        if (best) html += `Nearest 5mC: <b>${best[1]}%</b> (at ${fmtCoord(best[0])})`;
+      }
+    } else if (row.kind === "sample_dom") {
+      const doms = (((state.data.samples || {})[row.sample.id] || {}).domains || {})[row.source] || [];
+      const hit = doms.find(d => bp >= d.start && bp <= d.end);
+      html += `${safeText(row.sample.id)} — <b>${safeText(row.source)}</b><br/>`;
+      html += hit ? `Domain: <b>${safeText(hit.state)}</b> (${fmtBp(hit.end - hit.start)})<br/>${fmtCoord(hit.start)}-${fmtCoord(hit.end)}` : "No domain at cursor";
+    } else if (row.kind === "dmr_lane") {
+      const dmrs = (((state.data.contrasts || {})[row.contrast.id] || {})[row.caller]) || [];
+      const tol = Math.max(400, (state.end - state.start) * 0.008);
+      const hit = dmrs.find(d => bp >= d.start - tol && bp <= d.end + tol);
+      html += `${safeText(row.contrast.id)} | <b>${safeText(row.caller)}</b><br/>`;
+      if (hit) {
+        html += `<b>${safeText(hit.direction)}</b> (${fmtBp(hit.end - hit.start)})`;
+        if (hit.delta !== null && hit.delta !== undefined) html += ` | &Delta;&beta;: <b>${hit.delta > 0 ? "+" : ""}${hit.delta}%</b>`;
+        html += `<br/>${fmtCoord(hit.start)}-${fmtCoord(hit.end)}`;
+      } else {
+        html += "No DMR at cursor";
+      }
+    } else {
+      tooltip.style.display = "none";
+      return;
+    }
+    tooltip.innerHTML = html;
+    tooltip.style.display = "block";
+    tooltip.style.left = Math.min(window.innerWidth - 320, cx + 14) + "px";
+    tooltip.style.top = Math.min(window.innerHeight - 100, cy + 12) + "px";
+  }
+
+  // ============================================================================
+  // Local File Drop Handling (Windows Offline Support)
+  // ============================================================================
+  function startLocalTracks() {
+    if (state.mode !== "demo") return;
+    state.mode = "local";
+    state.samples = [];
+    state.contrasts = [];
+    state.activeSamples.clear();
+    state.activeContrasts.clear();
+    modeBadge.textContent = "Local files";
+  }
+
+  async function handleLocalFiles(files) {
+    for (const file of files) {
+      const name = file.name;
+      const low = name.toLowerCase();
+      statusText.textContent = `Loading local file: ${name}...`;
+      try {
+        if (low.endsWith(".bw") || low.endsWith(".bigwig")) {
+          const bw = new ClientBigWig(file);
+          await bw.init();
+          startLocalTracks();
+          const sid = name.replace(/(\.(merged|percent|Cov\d+|5mC|CpG))*\.(bw|bigwig)$/i, "");
+          state.localTracks.bws[sid] = bw;
+          if (!state.samples.some(s => s.id === sid)) {
+            state.samples.unshift({ id: sid, group: "Local Files", color: "#0E7490", domain_sources: ["MethyLasso","MethylSeekR"] });
+          }
+          state.activeSamples.add(sid);
+        } else {
+          const text = low.endsWith(".gz") ? await gunzipFile(file) : await file.text();
+          const lines = text.split(/\r?\n/);
+          const isDmr = /dmr|dss|dmrseq|metilene|consensus/i.test(low);
+          const recs = [];
+          for (const line of lines) {
+            if (!line || line.startsWith("#") || line.startsWith("track ")) continue;
+            const p = line.split("\t");
+            if (p.length < 3 || isNaN(Number(p[1]))) continue;
+            const chrom = normChrom(p[0]), s = parseInt(p[1], 10), e = parseInt(p[2], 10);
+            if (isDmr) {
+              const lbl = p[3] || "";
+              const delta = p[4] && !isNaN(Number(p[4])) ? Number(p[4]) : null;
+              const dir = /hypo|down/i.test(lbl) || (delta !== null && delta < 0) ? "Hypo" : "Hyper";
+              recs.push({ chrom, start: s, end: e, direction: dir, delta: delta !== null && Math.abs(delta) <= 1.05 ? +(delta * 100).toFixed(1) : delta, label: lbl });
+            } else {
+              const stRaw = (p[3] || "REG").toUpperCase();
+              const stateKey = ["PMD","DMV","UMR","LMR","HMR"].find(k => stRaw.includes(k)) || "REG";
+              recs.push({ chrom, start: s, end: e, state: stateKey, score: p[4] ? Number(p[4]) : null });
+            }
+          }
+          if (!recs.length) throw new Error("No valid intervals");
+          startLocalTracks();
+          if (isDmr) {
+            const caller = /consensus/i.test(low) ? "Consensus" : /dmrseq/i.test(low) ? "dmrseq" : /metilene/i.test(low) ? "metilene" : /lasso/i.test(low) ? "MethyLasso" : "DSS";
+            const cid = "Local_" + name.replace(/\.(bed|tsv|gz)+$/gi, "").slice(0, 20);
+            state.localTracks.dmrs[cid] = state.localTracks.dmrs[cid] || {};
+            state.localTracks.dmrs[cid][caller] = recs;
+            if (!state.contrasts.some(c => c.id === cid)) {
+              state.contrasts.unshift({ id: cid, callers: [{ name: caller, glyph: CALLER_GLYPHS[caller] || "circle" }] });
+            }
+            state.activeContrasts.add(cid);
+          } else {
+            const src = /seekr/i.test(low) ? "MethylSeekR" : "MethyLasso";
+            const sid = name.replace(/\.(domains?|pmd|umr|lmr|dmv|bed|tsv|gz)+$/gi, "");
+            state.localTracks.domains[sid] = state.localTracks.domains[sid] || {};
+            state.localTracks.domains[sid][src] = recs;
+            if (!state.samples.some(s => s.id === sid)) {
+              state.samples.unshift({ id: sid, group: "Local Files", color: "#0E7490", domain_sources: ["MethyLasso","MethylSeekR"] });
+            }
+            state.activeSamples.add(sid);
+          }
+        }
+      } catch (err) {
+        alert("Failed to load " + name + ": " + err.message);
+      }
+    }
+    renderSidebar();
+    await loadRegion();
+  }
+
+  // ============================================================================
+  // UI Event Bindings
+  // ============================================================================
+  document.getElementById("goBtn").addEventListener("click", () => {
+    if (!parseAndSetLocus(locusInput.value, true)) {
+      alert("Enter a coordinate (e.g. chr7:142060000-142210000) or a gene name.");
+    }
+  });
+  locusInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { searchDrop.style.display = "none"; document.getElementById("goBtn").click(); }
+  });
+  locusInput.addEventListener("input", async () => {
+    const q = locusInput.value.trim();
+    if (q.length < 2 || q.includes(":")) { searchDrop.style.display = "none"; return; }
+    let hits = [];
+    if (state.mode === "server") {
+      try {
+        const r = await fetch("/api/search?q=" + encodeURIComponent(q));
+        if (r.ok) hits = (await r.json()).results || [];
+      } catch (_) {}
+    } else {
+      if (state.mode === "demo") hits = DEMO_GENES.filter(g => g.name.toLowerCase().includes(q.toLowerCase()));
+    }
+    if (!hits.length) { searchDrop.style.display = "none"; return; }
+    searchDrop.innerHTML = "";
+    for (const h of hits) {
+      const div = document.createElement("div");
+      div.className = "search-item";
+      div.innerHTML = `<b>${safeText(h.name)}</b><span style="color:#64748b">${safeText(h.chrom)}:${fmtCoord(h.start)}</span>`;
+      div.addEventListener("click", () => {
+        searchDrop.style.display = "none";
+        const pad = Math.max(15000, Math.round((h.end - h.start) * 1.5));
+        state.chrom = h.chrom; state.start = Math.max(0, h.start - pad); state.end = h.end + pad;
+        loadRegion();
+      });
+      searchDrop.appendChild(div);
+    }
+    searchDrop.style.display = "block";
+  });
+
+  bookmarkSelect.addEventListener("change", () => parseAndSetLocus(bookmarkSelect.value, true));
+  document.getElementById("panLeftBtn").addEventListener("click", () => panRatio(-0.35));
+  document.getElementById("panRightBtn").addEventListener("click", () => panRatio(0.35));
+  document.getElementById("zoomInBtn").addEventListener("click", () => zoomFactor(0.5));
+  document.getElementById("zoomOutBtn").addEventListener("click", () => zoomFactor(2.0));
+  document.getElementById("zoomIn5Btn").addEventListener("click", () => zoomFactor(0.2));
+  document.getElementById("exportSvgBtn").addEventListener("click", exportSVG);
+  document.getElementById("exportPngBtn").addEventListener("click", () => {
+    const a = document.createElement("a");
+    a.href = canvas.toDataURL("image/png");
+    a.download = `MethyScope_${safeText(state.chrom)}_${Math.round(state.start)}-${Math.round(state.end)}.png`;
+    a.click();
+  });
+
+  ["optPoints","optSmooth","optPmdBg","optLasso","optSeekr","optGlyphs"].forEach(id => {
+    document.getElementById(id).addEventListener("change", drawAll);
+  });
+
+  document.getElementById("toggleAllSamples").addEventListener("click", (e) => {
+    e.preventDefault();
+    if (state.activeSamples.size >= state.samples.length) {
+      state.activeSamples.clear();
+      if (state.samples[0]) state.activeSamples.add(state.samples[0].id);
+    } else {
+      state.samples.forEach(s => state.activeSamples.add(s.id));
+    }
+    renderSidebar();
+    loadRegion();
+  });
+
+  const dropZone = document.getElementById("dropZone");
+  const fileInput = document.getElementById("fileInput");
+  dropZone.addEventListener("click", () => fileInput.click());
+  fileInput.addEventListener("change", () => { if (fileInput.files.length) handleLocalFiles(fileInput.files); });
+  dropZone.addEventListener("dragover", (e) => { e.preventDefault(); dropZone.classList.add("dragover"); });
+  dropZone.addEventListener("dragleave", () => dropZone.classList.remove("dragover"));
+  dropZone.addEventListener("drop", (e) => {
+    e.preventDefault(); dropZone.classList.remove("dragover");
+    if (e.dataTransfer.files.length) handleLocalFiles(e.dataTransfer.files);
+  });
+
+  window.addEventListener("resize", drawAll);
+  initApp();
+})();
+</script>
+</body>
+</html>
