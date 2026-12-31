@@ -181,6 +181,30 @@
         font-size: 12px;
         padding: 4px 11px;
       }
+      #tracks label input[type='color'] {
+        width: 18px;
+        height: 18px;
+        flex: none;
+        padding: 0;
+        border: 0;
+        cursor: pointer;
+        margin-left: auto;
+      }
+      #tracks label span {
+        min-width: 0;
+      }
+      #labels input {
+        display: block;
+        width: 100%;
+        font-size: 12px;
+        margin-top: 6px;
+      }
+      .locus-only #tracks .detail-only,
+      .locus-only #blocks,
+      .locus-only aside section:has(#ld),
+      .locus-only aside section:has(#shape) {
+        display: none;
+      }
       #tracks label {
         cursor: grab;
       }
@@ -235,6 +259,9 @@
         value="chr7:100000-140000"
       /><button id="go" class="solid">Go</button> <button id="left">←</button><button id="right">→</button
       ><button id="zin">Zoom +</button><button id="zout">Zoom −</button> <span style="flex: 1"></span
+      ><select id="layout" aria-label="Figure layout">
+        <option value="all">All tracks</option>
+        <option value="locus">Locus figure</option></select
       ><button id="reset">Reset project</button><button id="demo">Synthetic example</button>
     </nav>
     <main>
@@ -278,8 +305,29 @@
           </details>
         </section>
         <section>
+          <details id="labels">
+            <summary>Figure title &amp; guides</summary>
+            <input id="heading" placeholder="Figure title (optional)" maxlength="110" aria-label="Title" />
+            <input
+              id="subtitle"
+              placeholder="Comparison / statistics"
+              maxlength="125"
+              aria-label="Subtitle"
+            />
+            <input id="guides" placeholder="chr7:125000, chr7:127000" aria-label="Genomic guides" />
+            <small
+              >Dashed guides use chromosome:position. Enter zero-based coordinates separated by
+              commas.</small
+            >
+          </details>
+          <label title="Shade the 2 kb upstream of each visible gene with a known strand"
+            ><input id="promoters" type="checkbox" />Promoters · upstream 2 kb</label
+          >
           <h3>Tracks</h3>
-          <small>Click a label to toggle. Drag labels to reorder within a section.</small>
+          <small
+            >Toggle or drag labels. Click a swatch to edit color. Locus figure hides contact maps and
+            haplotypes.</small
+          >
           <div id="tracks"></div>
           <div id="blocks"></div>
         </section>
@@ -382,6 +430,7 @@
         max-height: 280mm;
       }
     </style>
+    <script src="genes.js"></script>
     <script src="reader.js"></script>
     <script src="haplotypes.js"></script>
     <script src="studio.js"></script>

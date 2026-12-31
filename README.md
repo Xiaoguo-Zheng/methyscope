@@ -20,6 +20,12 @@ Explore DNA methylation across samples in one genomic window. Compare CpG signal
 - Keep units and normalization consistent. Quantitative files use BigWig or four-column bedGraph. **Signed difference** displays precomputed differences. Match axes only within a comparable assay and unit. Server CpG tracks use the project API, which may bin or subsample at wide zoom. Local tracks have a limit of 20,000 values per window.
 - Export the current figure as SVG or PNG, or print to PDF. **Tables** saves a TSV with site, pair and pattern rows for all covered haplotype tracks, including patterns omitted from the display. Blank statistics are unavailable. Coordinates in the exported site columns are zero-based.
 
+#### Locus figures and gene direction
+
+[Open the compact locus example](https://xiaoguo-zheng.github.io/methyscope/studio.html?view=locus). Choose **Locus figure** to hide contact maps and haplotype panels temporarily. Return to **All tracks** to show them again. Click the color swatch next to a track to change its color. Names containing P6KO, P6OE, D1KO or 3abKO get consistent colors across assays. **Figure title & guides** accepts a title, a subtitle and zero-based vertical guides such as `chr7:129000`. To highlight custom regions, load a BED file as **Highlight**.
+
+Red gene models show transcription direction with chevrons and signed labels. The plus strand points right and the minus strand points left. Grey models marked (.) have no known strand. **Promoters** shades 2 kb upstream of each visible, oriented gene model, using the gene boundary rather than individual transcript start sites. For older project indexes, rerun `methyscope prep` on the original annotations to preserve unknown strand values. Earlier versions stored missing strands as plus.
+
 #### Methylation haplotypes and ASM
 
 Try the [synthetic phased file](examples/synthetic-phased.hapInfo.txt) using **Haplotype** and **1-based**. For a real sample, provide one tab-separated hapInfo file per sample, optionally gzip-compressed. Subset large text files to the locus first. The first four columns follow the [MONOD2](https://github.com/dinhdiep/MONOD2) hapInfo convention. The last two are MethyScope extensions.
@@ -178,7 +184,7 @@ Run `scripts\build_windows_exe.bat` from a Windows checkout with Python. The scr
 ```bash
 python -m pip install -e ".[dev]"
 python -m pytest -q
-node --test tests/haplotypes.test.js
+node --test tests/haplotypes.test.js tests/genes.test.js
 ```
 
 The tests generate small fixtures locally. Install the hic extra and pyarrow for the optional binary round trips. Keep the HTML and JavaScript in `docs/` and `src/methyscope/static/` identical. GitHub Actions exercises Python 3.10 and 3.12 on Windows, macOS and Linux. For GitHub Pages, publish `main` → `/docs`.

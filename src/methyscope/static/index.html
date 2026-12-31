@@ -205,6 +205,7 @@
 </div>
 <div id="tooltip" class="tooltip"></div>
 
+<script src="genes.js"></script>
 <script>
 (() => {
   "use strict";
@@ -843,13 +844,16 @@
   // ============================================================================
   // Layout & Canvas Rendering
   // ============================================================================
-  function computeLayout() {
+  function computeLayout(wrapW) {
     const opts = getOpts();
     const rows = [];
     let y = 0;
 
     rows.push({ kind: "ruler", y, h: RULER_H }); y += RULER_H;
-    rows.push({ kind: "genes", y, h: GENE_H }); y += GENE_H;
+    const width = Math.max(200, wrapW - LABEL_W - RIGHT_PAD);
+    const ref = GeneRef.layout(state.data.genes || [], bp => LABEL_W + width * (bp - state.start) / (state.end - state.start), LABEL_W, LABEL_W + width, true);
+    const geneHeight = Math.max(GENE_H,ref.height+4);
+    rows.push({ kind: "genes", y, h: geneHeight, ref }); y += geneHeight;
     rows.push({ kind: "cgi",   y, h: CGI_H });  y += CGI_H + 6;
 
     for (const s of state.samples) {
@@ -924,7 +928,7 @@
   function drawAll() {
     if (!state.data) return;
     const wrapW = document.getElementById("canvasScroll").clientWidth || 960;
-    const { rows, totalH } = computeLayout();
+    const { rows, totalH } = computeLayout(wrapW);
     state.layout = rows;
 
     const dpr = window.devicePixelRatio || 1;
@@ -981,27 +985,7 @@
         ctx.fillStyle = "#334155";
         ctx.font = "bold 10.5px -apple-system, sans-serif";
         ctx.fillText("Genes (" + state.genome + ")", 10, y + 22);
-        const genes = state.data.genes || [];
-        ctx.save();
-        ctx.beginPath(); ctx.rect(plotX, y, plotW, h); ctx.clip();
-        genes.forEach((g, idx) => {
-          const gy = y + 10 + (idx % 2) * 16;
-          const x1 = Math.max(plotX, xOf(g.start));
-          const x2 = Math.min(plotX + plotW, xOf(g.end));
-          if (x2 < plotX || x1 > plotX + plotW) return;
-          ctx.strokeStyle = "#1e3a8a";
-          ctx.lineWidth = 1.3;
-          ctx.beginPath(); ctx.moveTo(x1, gy); ctx.lineTo(x2, gy); ctx.stroke();
-          ctx.fillStyle = "#1e3a8a";
-          for (const [es, ee] of (g.exons || [[g.start, g.end]])) {
-            const ex1 = xOf(es), ex2 = xOf(ee);
-            ctx.fillRect(ex1, gy - 4, Math.max(2, ex2 - ex1), 8);
-          }
-          ctx.fillStyle = "#0f172a";
-          ctx.font = "bold 9.5px -apple-system, sans-serif";
-          ctx.fillText(`${g.name} (${g.strand})`, Math.max(plotX + 2, x1), gy - 5 + (idx % 2 ? 15 : 0));
-        });
-        ctx.restore();
+        GeneRef.paint(ctx, row.ref, y+2);
         ctx.strokeStyle = "#e2e8f0";
         ctx.beginPath(); ctx.moveTo(0, y + h - 0.5); ctx.lineTo(wrapW, y + h - 0.5); ctx.stroke();
       }
@@ -1211,7 +1195,7 @@
   function exportSVG() {
     if (!state.data) return;
     const wrapW = Math.max(960, document.getElementById("canvasScroll").clientWidth || 1000);
-    const { rows, totalH } = computeLayout();
+    const { rows, totalH } = computeLayout(wrapW);
     const plotX = LABEL_W, plotW = wrapW - LABEL_W - RIGHT_PAD;
     const span = state.end - state.start;
     const xOf = (bp) => +(plotX + ((bp - state.start) / span) * plotW).toFixed(2);
@@ -1241,18 +1225,7 @@
         }
       } else if (row.kind === "genes") {
         els.push(`<text x="10" y="${y + 22}" font-size="10.5" font-weight="bold" fill="#334155">Genes (${esc(state.genome)})</text>`);
-        els.push(`<g clip-path="url(#plotClip)">`);
-        (state.data.genes || []).forEach((g, idx) => {
-          const gy = y + 10 + (idx % 2) * 16;
-          const x1 = xOf(g.start), x2 = xOf(g.end);
-          els.push(`<line x1="${x1}" y1="${gy}" x2="${x2}" y2="${gy}" stroke="#1e3a8a" stroke-width="1.3"/>`);
-          for (const [es, ee] of (g.exons || [[g.start, g.end]])) {
-            const ex1 = xOf(es), ex2 = xOf(ee);
-            els.push(`<rect x="${ex1}" y="${gy - 4}" width="${Math.max(2, ex2 - ex1).toFixed(2)}" height="8" fill="#1e3a8a"/>`);
-          }
-          els.push(`<text x="${Math.max(plotX + 2, x1)}" y="${gy - 5 + (idx % 2 ? 15 : 0)}" font-size="9.5" font-weight="bold" fill="#0f172a">${esc(g.name)} (${esc(g.strand)})</text>`);
-        });
-        els.push(`</g>`);
+        els.push(GeneRef.svg(row.ref, y+2));
       } else if (row.kind === "cgi") {
         els.push(`<text x="10" y="${y + 10}" font-size="9.5" fill="#64748b">CpG Islands / ICR</text>`);
         els.push(`<g clip-path="url(#plotClip)">`);

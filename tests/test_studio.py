@@ -1,5 +1,6 @@
 import json
 import threading
+import sqlite3
 from pathlib import Path
 from urllib.request import urlopen
 
@@ -11,7 +12,7 @@ from methyscope.studio import Studio
 
 def test_pages_match_wheel():
     docs = Path(__file__).resolve().parents[1] / "docs"
-    for name in ("index.html", "studio.html", "studio.js", "reader.js", "haplotypes.js"):
+    for name in ("index.html", "studio.html", "studio.js", "reader.js", "haplotypes.js", "genes.js"):
         assert (STATIC_DIR / name).read_text("utf8") == (docs / name).read_text("utf8")
 
 
@@ -52,3 +53,19 @@ def test_binary_matrix(tmp_path, monkeypatch, kind, ext):
     with pytest.raises(ValueError):
         s.matrix(0, "chr7", 0, 1000, norm="NOT_A_NORM")
     s.close()
+
+
+def test_genes_preserve_unknown_strands(tmp_path):
+    from methyscope.indexer import _init_schema, _ingest_genes
+
+    beds = tmp_path / 'ref.bed'
+    beds.write_text("chr1\t10\t50\tA\nchr1\t25\t50\tB\t0\t-\nchr1\t5\t30\tC\t0\t+\n")
+    gtf = tmp_path / 'ref.gtf'
+    gtf.write_text('chr1\tref\tgene\t11\t50\t.\t.\t.\tgene_name "D";\n')
+    with sqlite3.connect(':memory:') as db:
+        _init_schema(db)
+        _ingest_genes(db, str(beds))
+        _ingest_genes(db, str(gtf))
+        assert dict(db.execute('SELECT gene_name,strand FROM genes')) == {
+            'A': '.', 'B': '-', 'C': '+', 'D': '.'
+        }

@@ -5,12 +5,53 @@ const esc = (s) =>
 const fmt = (x) => Math.round(x).toLocaleString('en-US'),
   short = (x) => String(+x.toPrecision(3));
 const clip = (x, a, b) => Math.max(a, Math.min(b, x));
-const colors = ['#136dac', '#e67e36', '#0b917b', '#9565bd', '#b54b71', '#49768e'];
+const colors = ['#0072b2', '#d65d00', '#42536c', '#009b73', '#d96da4', '#8151ea', '#64748b', '#92a2ba'];
+function colorFor(kind, name, index) {
+  if (kind === 'shade')
+    return /dmr/i.test(name) ? '#e8a32d' : /enhancer/i.test(name) ? '#549ce4' : '#9caec9';
+  if (kind === 'diff') return colors[1];
+  const key = name.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const entries = [
+    ['h3k27me3', 5],
+    ['h3k4me3', 2],
+    ['p6ko', 0],
+    ['p6oe', 1],
+    ['d1ko', 3],
+    ['3abko', 4],
+    ['escwt', 7],
+    ['epilcwt', 2],
+    ['dnmtwt', 2],
+    ['e65epi', 6],
+    ['epz', 5],
+    ['wt', 2],
+  ];
+  const match = entries.find(([tag]) => key.includes(tag));
+  return colors[match ? match[1] : index % colors.length];
+}
+function resetLabels() {
+  $('promoters').checked = false;
+  for (const id of ['heading', 'subtitle', 'guides']) $(id).value = '';
+}
+function fitText(x, cy, s, maxWidth, size, color, anchor = 'start', weight = 700) {
+  const context = (fitText.ctx ||= document.createElement('canvas').getContext('2d'));
+  context.font = weight + ' ' + size + 'px Arial, sans-serif';
+  let str = String(s);
+  if (context.measureText(str).width > maxWidth) {
+    while (str.length > 1 && context.measureText(str + '…').width > maxWidth) str = str.slice(0, -1);
+    str += '…';
+  }
+  el(
+    'text',
+    { x, y: cy, 'font-size': size, fill: color, 'text-anchor': anchor, 'font-weight': weight },
+    esc(str),
+    str === s ? '' : s,
+  );
+}
 const meth = '#cf573e',
   unmeth = '#246ca0',
   missing = '#e5ebee',
-  ink = '#19334a',
-  muted = '#536d7e';
+  ink = '#10192e',
+  muted = '#4d5f7e';
 const norm = (x) => x.replace(/^chr/i, '');
 let chrom = 'chr7',
   lo = 100000,
@@ -34,7 +75,14 @@ async function get(name, params) {
   return r.json();
 }
 function add(kind, name, rows, attrs = {}) {
-  let t = { kind, name, rows, show: true, color: colors[tracks.length % colors.length], ...attrs };
+  let t = {
+    kind,
+    name,
+    rows,
+    show: true,
+    color: colorFor(kind, name, tracks.filter((t) => t.kind === kind).length),
+    ...attrs,
+  };
   if (kind === 'hap') {
     t.blocks = new Map();
     for (const r of rows) {
@@ -48,6 +96,8 @@ function add(kind, name, rows, attrs = {}) {
   return t;
 }
 function example() {
+  resetLabels();
+  $('guides').value = 'chr7:129000';
   source = 'Synthetic demo';
   tracks = [];
   manifest = {};
@@ -70,39 +120,71 @@ function example() {
       ),
     );
   add('contact', 'Hi-C', [], { matrix: { offset: lo, resolution: step, values, norm: 'NONE' } });
-  add('shade', 'Promoter', [['chr7', 114000, 119000, 'Promoter']], { color: '#8295b1' });
-  add('shade', 'DMR', [['chr7', 121000, 124500, 'DMR']], { color: '#e6ad40' });
-  const signal = (kind, name, color, f) =>
+  add('shade', 'Promoter', [['chr7', 111000, 116000, 'Promoter']], { color: '#9caec9' });
+  add('shade', 'DMR', [['chr7', 121000, 123000, 'DMR']], { color: '#efaa36' });
+  const cases = ['ESC WT', 'EpiLC WT', 'EpiLC P6KO', 'EpiLC P6OE', 'EpiLC D1KO', 'EpiLC 3abKO'];
+  const chip = (x) =>
+    5.6 * gauss(x, 16, 2.1) + 2 * gauss(x, 18.4, 1) + 1.5 * gauss(x, 26.5, 2) + 2 * gauss(x, 30, 0.8);
+  const coverage = (kind, name, unit, f, attrs = {}) =>
     add(
       kind,
       name,
-      make(320, (i) => ['chr7', 100000 + i * 125, 100125 + i * 125, f(i / 8) + rnd() * 0.18]),
-      { color, unit: 'CPM' },
+      make(500, (i) => ['chr7', 100000 + i * 80, 100080 + i * 80, f(i * 0.08)]),
+      { unit, ...attrs },
     );
-  const a = (x) => 8 * gauss(x, 17, 2) + 2 * gauss(x, 28, 3) + 1.5 * gauss(x, 7, 1);
-  const b = (x) => 3 * gauss(x, 17, 2) + 5 * gauss(x, 28, 3) + 0.8 * gauss(x, 7, 1);
-  signal('chip', 'H3R2me2a · A', colors[0], a);
-  signal('chip', 'H3R2me2a · B', colors[1], b);
-  signal('diff', 'Δ H3R2me2a · B − A', colors[1], (x) => b(x) - a(x));
-  for (const k of [0, 1]) {
+  const ripple = (x) => 1 + 0.055 * Math.sin(3.6 * x) + 0.038 * Math.cos(7 * x) + 0.025 * Math.sin(11 * x);
+  coverage(
+    'chip',
+    'ESC H3K4me3',
+    'ChIP',
+    (x) =>
+      ripple(x) *
+      (2 * gauss(x, 16.2, 0.7) + 0.65 * gauss(x, 15, 3) + 0.25 * gauss(x, 29, 4) + 0.12 * rnd()),
+    { group: 'K4' },
+  );
+  coverage(
+    'chip',
+    'ESC H3K27me3',
+    'ChIP',
+    (x) =>
+      ripple(x) * (1.9 * gauss(x, 7, 4) + 0.95 * gauss(x, 16, 1) + 0.5 * gauss(x, 31, 6) + 0.16 * rnd()),
+    { group: 'K27' },
+  );
+  const ko = (x) => ripple(x) * (0.62 * chip(x) + 2.3 * gauss(x, 22, 0.9));
+  const oe = (x) => ripple(x) * (1.25 * chip(x) + 1.8 * gauss(x, 33, 2));
+  for (const [name, f] of [
+    ['EpiLC P6KO', ko],
+    ['EpiLC P6OE', oe],
+    ['EpiLC DnmtWT', (x) => 0.33 * chip(x) * ripple(x)],
+    ['EpiLC D1KO', (x) => 0.07 * chip(x)],
+    ['EpiLC 3abKO', (x) => 0.15 * chip(x)],
+    ['E6.5 Epi', (x) => 0.67 * chip(x) * ripple(x) * (0.72 + rnd() * 0.55)],
+  ]) {
+    coverage('chip', 'H3R2 ' + name, 'CPM', f);
+  }
+  coverage('diff', 'ΔH3R2', 'P6OE − P6KO', (x) => oe(x) - ko(x));
+  for (const [k, name] of cases.entries()) {
     add(
       'pct',
-      'DNA methylation · ' + (k ? 'B' : 'A'),
-      make(143, (i) => {
-        const x = i * 278 + 130,
-          pos = 100000 + x;
+      'DNAm ' + name,
+      make(275, (i) => {
+        const x = i * 0.145 + 0.04 * rnd(),
+          p = 100000 + Math.floor(x * 1000);
+        const m = [0.29, 0.13, 1, 0.6, 0.18, 0.37][k];
         return [
           'chr7',
-          pos,
-          pos + 1,
+          p,
+          p + 1,
           clip(
-            76 - 68 * gauss(x / 1000, 16.5, 4) - k * 46 * gauss(x / 1000, 22, 2) + 20 * (rnd() - 0.5),
-            1,
+            m *
+              (23 + 45 * gauss(x, 16, 3.5) + 50 * gauss(x, 30, 5)) *
+              (0.18 + 1.3 * rnd()) *
+              (1 - 0.95 * gauss(x, 13.3, 1.5)),
+            0,
             100,
           ),
         ];
-      }),
-      { color: colors[k] },
+      }).filter((r) => r[1] > 111000 || rnd() < 0.08),
     );
   }
   const sites = make(28, (i) => 110500 + 650 * i + Math.floor(rnd() * 350));
@@ -133,21 +215,47 @@ function example() {
     )
     .join('\n');
   add('hap', 'CpG haplotypes', Hap.parse(txt, 0));
-  for (const k of [0, 1])
-    signal(
+  for (const [i, name] of ['EpiLC P6KO', 'EpiLC P6OE', 'EpiLC DnmtWT', 'EpiLC 3abKO'].entries()) {
+    coverage(
       'rna',
-      'RNA-seq · ' + (k ? 'B' : 'A'),
-      colors[k],
-      (x) => (k ? 2 : 5) * [17, 21, 24, 29, 32].reduce((s, c) => s + gauss(x, c, 0.65), 0),
+      'RNA ' + name,
+      'CPM',
+      (x) =>
+        ripple(x) *
+        [0.42, 1, 0.75, 0.62][i] *
+        [16.5, 21, 24, 29, 32].reduce(
+          (s, c, j) => s + [1.5, 0.8, 0.25, 2, 0.65][j] * gauss(x, c, j === 3 ? 0.33 : 0.66),
+          0,
+        ),
     );
-  add('gene', 'Gene model', [
+  }
+  add('gene', 'Reference', [
+    {
+      chr: 'chr7',
+      start: 102000,
+      end: 109000,
+      name: 'Demo B',
+      strand: '-',
+      exons: [
+        [102000, 102700],
+        [105000, 105300],
+        [108300, 109000],
+      ],
+    },
     {
       chr: 'chr7',
       start: 116000,
-      end: 133000,
+      end: 134000,
       name: 'Demo gene',
       strand: '+',
-      exons: [17, 21, 24, 29, 32].map((x) => [100000 + x * 1000 - 500, 100000 + x * 1000 + 500]),
+      exons: [
+        [116000, 117500],
+        [120400, 121600],
+        [123750, 124250],
+        [128700, 129300],
+        [131600, 132400],
+        [133400, 134000],
+      ],
     },
   ]);
   controls();
@@ -167,13 +275,13 @@ async function init() {
     const m = await get('manifest');
     if (m.mode === 'demo' && !m.matrices?.length) return example();
     tracks = [];
+    resetLabels();
     manifest = m;
     source = m.mode === 'server' ? 'Project · ' + m.genome : 'Local files';
     setLocus(m.default_locus || 'chr7:100000-140000');
     for (const [id, mat] of (m.matrices || []).entries())
       add('contact', mat.name, [], { id, res: 0, norm: 'NONE', bins: mat.resolutions });
-    for (const [i, s] of (m.samples || []).entries())
-      add('pct', s.id, [], { sid: s.id, show: i < 4, color: colors[i % colors.length] });
+    for (const [i, s] of (m.samples || []).entries()) add('pct', s.id, [], { sid: s.id, show: i < 4 });
     for (const c of m.contrasts || []) add('dmr', c.id + ' · DMR', [], { cid: c.id, show: false });
     if (m.mode === 'server') add('gene', 'Gene models', [], { remote: true });
     controls();
@@ -225,7 +333,21 @@ function controls() {
       controls();
       render();
     };
-    l.append(c, document.createTextNode(t.name));
+    const name = document.createElement('span');
+    name.textContent = t.name;
+    l.append(c, name);
+    if (['chip', 'rna', 'pct', 'meth', 'diff', 'shade', 'bed'].includes(t.kind)) {
+      const picker = document.createElement('input');
+      picker.type = 'color';
+      picker.value = t.color;
+      picker.title = 'Color: ' + t.name;
+      picker.onchange = () => {
+        t.color = picker.value;
+        render();
+      };
+      l.append(picker);
+    }
+    if (['hap', 'contact'].includes(t.kind)) l.className = 'detail-only';
     $('tracks').append(l);
     if (t.kind === 'hap') {
       const opts = Array.from(t.blocks, ([k, rows]) => [k, rows[0].block + ' ' + rows[0].ps]);
@@ -340,10 +462,12 @@ async function importFiles(files) {
       incoming.push({ name: f.name, rows, bw });
     }
     if (!incoming.length) return;
+    if (k === 'contact' || k === 'hap') $('layout').value = 'all';
     const fresh = source === 'Synthetic demo' || !tracks.length;
     if (fresh) {
       tracks = [];
       manifest = {};
+      resetLabels();
       source = 'Local files';
     }
     for (const [i, f] of incoming.entries()) {
@@ -400,30 +524,13 @@ function path(d, fill, stroke = 'none', tip = '') {
 }
 const cut = (s) => (s.length > 25 ? s.slice(0, 22) + '…' : s);
 function label(name, desc, cy, c = ink) {
-  text(L - 20, cy - 2, cut(name), 14, c, 'end', 650);
-  text(L - 20, cy + 15, cut(desc), 11, muted, 'end');
+  fitText(L - 49, cy - 2, name, L - 60, 15, c, 'end', 700);
+  fitText(L - 49, cy + 14, desc, L - 60, 14, c, 'end', 700);
 }
 function band(v, negative = false) {
   if (v === null) return missing;
   const b = negative ? [33, 103, 155] : [194, 51, 30];
   return 'rgb(' + b.map((a) => Math.round(249 - (249 - a) * Math.min(1, Math.abs(v)))).join(',') + ')';
-}
-function axis() {
-  line(L, y, R, y, ink);
-  for (let i = 0; i <= 6; i++) {
-    const x = L + (i * P) / 6;
-    line(x, y, x, y + 5, ink);
-    text(
-      x,
-      y + 20,
-      fmt(lo + (i * (hi - lo)) / 6),
-      12,
-      muted,
-      i === 6 ? 'end' : i === 0 ? 'start' : 'middle',
-    );
-  }
-  text(L - 20, y + 18, chrom, 13, ink, 'end', 600);
-  y += 34;
 }
 function matrixRows(rows) {
   const kept = rows.filter((r) => norm(r[0]) === norm(chrom));
@@ -502,87 +609,94 @@ function contact(t) {
   line(L, z, R, z, '#b9c7d4');
   y = z + 18;
 }
+const H = 46,
+  GAP = 13;
 function signal(t, scales) {
   const dna = ['meth', 'pct'].includes(t.kind),
-    h = 54,
-    z = y + h;
+    diff = t.kind === 'diff',
+    z = y + H;
   const [low, high] = scales.get(t.scale),
-    Y = (v) => z - (h * (v - low)) / (high - low),
+    Y = (v) => z - (H * (v - low)) / (high - low),
     zero = Y(0);
-  const desc = dna
-    ? t.binned
-      ? 'Bin mean · %'
-      : 'CpG · %'
-    : { chip: 'CUT&Tag / ChIP', diff: 'Difference', rna: 'RNA' }[t.kind] + ' · ' + t.unit;
-  label(t.name, desc, y + h / 2, t.color);
-  line(L, y, L, z, '#a8b6c4');
-  line(L, zero, R, zero, '#afbdc8', 0.8);
-  text(L - 4, y + 3, short(high), 10, muted, 'end');
-  text(L - 4, z + 4, short(low), 10, muted, 'end');
-  if (!t.data.length) text(L + 15, y + 32, 'No observations', 12, muted);
+  const desc = dna ? (t.binned ? 'Bin mean, β%' : 'β%') : t.unit;
+  const clean = t.name.replace(/\.(gz|bw|bigwig|bedgraph)$/i, '');
+  const title = dna && !/^DNAm/i.test(clean) ? 'DNAm ' + clean : clean;
+  label(title, '(' + desc + ')', y + H / 2, diff ? ink : t.color);
+  line(L, y, L, z, '#465772', 1);
+  line(L, zero, R, zero, diff ? '#92a2bb' : '#dce3ed', diff ? 1.25 : 0.65);
+  const marks = dna ? [0, 50, 100] : diff ? [low, 0, high] : [low, high];
+  for (const v of marks) {
+    line(L - 5, Y(v), L, Y(v), '#44546a');
+    text(L - 8, Y(v) + 4, short(v), 12, '#324461', 'end');
+  }
+  if (!t.data.length) text(L + 15, y + 29, 'No observations', 12, muted);
   if (dna) {
     for (const [a, b, v] of t.data) {
       const x = X((a + b) / 2);
       if (x < L || x > R) continue;
-      if ($('methstyle').value === 'Stems') line(x, z, x, Y(v), t.color, 0.9);
-      el('circle', { cx: x, cy: Y(v), r: 2.35, fill: t.color }, '', fmt(a) + ' · ' + short(v) + '%');
+      if ($('methstyle').value === 'Stems') line(x, z, x, Y(v), t.color, 1.05);
+      el('circle', { cx: x, cy: Y(v), r: 2.25, fill: t.color }, '', fmt(a) + ' · ' + short(v) + '%');
     }
   } else {
-    let last = null;
+    // Only join adjacent bins. Preserve true gaps, signs and original sample values.
+    let run = [],
+      last = null,
+      colour;
+    const area = $('wave').value === 'Area';
+    function flush() {
+      if (!run.length) return;
+      const start = run[0][0],
+        end = run[run.length - 1][1];
+      const d =
+        'M' +
+        start +
+        ' ' +
+        run[0][2] +
+        run.map(([a, b, v]) => 'L' + (a + b) / 2 + ' ' + v).join('') +
+        'L' +
+        end +
+        ' ' +
+        run[run.length - 1][2];
+      if (area)
+        el('path', { d: d + 'V' + zero + 'H' + start + 'Z', fill: colour, opacity: diff ? 0.77 : 0.61 });
+      el('path', {
+        d,
+        fill: 'none',
+        stroke: colour,
+        'stroke-width': area ? 0.75 : 1.5,
+        'stroke-linejoin': 'round',
+        opacity: area ? 0.72 : 1,
+      });
+      run = [];
+    }
     for (const [a, b, v] of t.data) {
-      const left = Math.max(L, X(a)),
-        right = Math.min(R, X(b)),
-        py = Y(v),
-        c = v < 0 ? '#427bb1' : t.color;
-      if ($('wave').value === 'Area')
-        rect(
-          left,
-          Math.min(py, zero),
-          Math.max(0.45, right - left),
-          Math.abs(py - zero),
-          c,
-          fmt(a) + ' · ' + short(v) + ' ' + t.unit,
-          0.82,
-        );
-      else {
-        line(left, py, right, py, c, 1.6);
-        if (last && last[0] === a) line(left, last[1], left, py, c, 1.1);
-      }
-      last = [b, py];
+      const c = v < 0 ? '#0072b2' : t.color;
+      if (a !== last || c !== colour) flush();
+      run.push([Math.max(L, X(a)), Math.min(R, X(b)), Y(v)]);
+      last = b;
+      colour = c;
+    }
+    flush();
+    for (const [a, b, v] of t.data) {
+      const x = Math.max(L, X(a)),
+        end = Math.min(R, X(b));
+      rect(x, y, end - x, H, 'transparent', fmt(a) + ' – ' + fmt(b) + ' · ' + short(v) + ' ' + t.unit);
     }
   }
-  y = z + 19;
+  y = z + GAP;
 }
 function intervals(t) {
-  const genes = t.kind === 'gene',
-    dmr = t.kind === 'dmr';
-  const rows = genes
-    ? t.rows.filter((g) => (!g.chr || norm(g.chr) === norm(chrom)) && g.end > lo && g.start < hi)
-    : dmr
-      ? t.rows
-      : t.rows.filter(bounded);
+  const dmr = t.kind === 'dmr',
+    rows = dmr ? t.rows : t.rows.filter(bounded);
   if (!rows.length) {
     label(t.name, 'No intervals', y + 18);
     y += 48;
     return;
   }
-  const lanes = [];
   for (const row of rows) {
-    const a = Math.max(L, X(genes || dmr ? row.start : row[1])),
-      b = Math.min(R, X(genes || dmr ? row.end : row[2]));
-    if (b <= a) continue;
-    if (genes) {
-      const title = cut(row.name) + ' (' + row.strand + ')';
-      let i = lanes.findIndex((x) => x + 12 < a);
-      if (i < 0) i = lanes.length;
-      const tx = Math.min(a, R - title.length * 7),
-        cy = y + i * 35 + 21;
-      lanes[i] = Math.max(b, tx + title.length * 7);
-      text(tx, cy - 10, title, 12, '#a23335', 'start', 650);
-      line(a, cy, b, cy, '#a23335', 1.6);
-      for (const [s, e] of row.exons || [])
-        rect(Math.max(a, X(s)), cy - 5, Math.max(0, Math.min(b, X(e)) - Math.max(a, X(s))), 10, '#a23335');
-    } else
+    const a = Math.max(L, X(dmr ? row.start : row[1])),
+      b = Math.min(R, X(dmr ? row.end : row[2]));
+    if (b > a)
       rect(
         a,
         y + 10,
@@ -592,20 +706,23 @@ function intervals(t) {
         dmr ? row.direction + ' · ' + row.caller : row[3],
       );
   }
-  label(
-    t.name,
-    genes
-      ? 'Genes & exons'
-      : dmr
-        ? 'Hyper / Hypo'
-        : t.kind === 'shade'
-          ? rows[0][3] === t.name
-            ? 'Highlight'
-            : rows[0][3] || 'Highlight'
-          : 'Intervals',
-    y + 15,
-  );
-  y += Math.max(1, lanes.length) * 35 + 8;
+  label(t.name, dmr ? 'Hyper / Hypo' : 'Intervals', y + 15, dmr ? ink : t.color);
+  y += 43;
+}
+function niceStep(target) {
+  const unit = 10 ** Math.floor(Math.log10(Math.max(1, target)));
+  return ([1, 2, 5, 10].find((n) => unit * n >= target) || 10) * unit;
+}
+function axis() {
+  line(L, y, R, y, ink, 1.35);
+  const step = niceStep((hi - lo) / 8);
+  for (let pos = Math.ceil(lo / step) * step; pos <= hi; pos += step) {
+    const x = X(pos);
+    line(x, y, x, y + 8, ink, 1.2);
+    text(x, y + 28, fmt(pos), 14, '#30405d', x > R - 45 ? 'end' : x < L + 45 ? 'start' : 'middle');
+  }
+  text(L - 48, y + 28, chrom + ' (bp)', 14, ink, 'end', 700);
+  y += 51;
 }
 function haplotypes(t) {
   const a = t.analysis;
@@ -778,7 +895,11 @@ async function render() {
   $('sheet').replaceChildren();
   msg('Reading tracks…');
   try {
-    const visible = tracks.filter((t) => t.show).map((t) => ({ ...t }));
+    const locusOnly = $('layout').value === 'locus';
+    document.body.classList.toggle('locus-only', locusOnly);
+    const visible = tracks
+      .filter((t) => t.show && (!locusOnly || !['hap', 'contact'].includes(t.kind)))
+      .map((t) => ({ ...t }));
     const params = { chrom, start: lo, end: hi };
     const ids = (k) =>
       visible
@@ -826,30 +947,135 @@ async function render() {
             .map(([s, e, v]) => [s, e, t.kind === 'meth' ? v * 100 : v]);
         }
         const dna = ['meth', 'pct'].includes(t.kind);
-        t.scale = $('shared').checked ? t.kind + ' ' + t.unit : t;
+        t.scale = $('shared').checked ? t.kind + ' ' + t.unit + ' ' + (t.group || '') : t;
         let [a, b] = scales.get(t.scale) || [0, 0];
         for (const [, , v] of t.data) {
           a = Math.min(a, v);
           b = Math.max(b, v);
         }
         if (dna && (a < 0 || b > 100)) throw Error('Check fraction vs percent for ' + t.name);
-        scales.set(t.scale, dna ? [0, 100] : [a, b]);
+        const extent = Math.max(Math.abs(a), Math.abs(b));
+        scales.set(t.scale, dna ? [0, 100] : t.kind === 'diff' ? [-extent, extent] : [a, b]);
       }
       if (token !== stamp) return;
     }
-    for (const [k, [a, b]] of scales) if (a === b) scales.set(k, [0, 1]);
+    for (const [k, [a, b]] of scales)
+      if (a === b) scales.set(k, [String(k).startsWith('diff ') || k.kind === 'diff' ? -1 : 0, 1]);
     parts = [];
     table = [];
-    y = 37;
-    text(24, y, 'MethyScope', 21, ink, 'start', 700);
-    text(L, y, chrom + ' : ' + fmt(lo) + ' – ' + fmt(hi), 21, ink, 'start', 650);
-    text(R, y, source, 14, muted, 'end', 600);
+    const shades = visible
+      .filter((t) => t.kind === 'shade')
+      .map((t) => ({ ...t, rows: t.rows.filter(bounded) }))
+      .filter((t) => t.rows.length);
+    const guides = $('guides')
+      .value.split(',')
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .map((s) => {
+        const m = s.match(/^([\w.-]+):(\d+)$/);
+        if (!m) throw Error('Use chr7:125000, chr7:127000 for vertical guides.');
+        return norm(m[1]) === norm(chrom) ? +m[2] : null;
+      })
+      .filter((x) => x !== null && x >= lo && x < hi);
+    const geneTracks = visible.filter((t) => t.kind === 'gene');
+    if ($('promoters').checked) {
+      const windows = geneTracks
+        .flatMap((t) =>
+          t.rows.filter((g) => (!g.chr || norm(g.chr) === norm(chrom)) && g.end > lo && g.start < hi),
+        )
+        .map((g) => GeneRef.promoter(g))
+        .filter(Boolean)
+        .filter(([a, b]) => a < hi && b > lo)
+        .sort((a, b) => a[0] - b[0]);
+      const merged = [];
+      for (const [a, b] of windows) {
+        const prev = merged[merged.length - 1];
+        if (prev && prev[2] >= a) prev[2] = Math.max(prev[2], b);
+        else merged.push([chrom, a, b, 'Promoter · 2 kb']);
+      }
+      if (merged.length) shades.unshift({ name: 'Promoter · 2 kb', color: '#9caec9', rows: merged });
+    }
+    const refNames = geneTracks.flatMap((t) =>
+      t.rows
+        .filter((g) => (!g.chr || norm(g.chr) === norm(chrom)) && g.end > lo && g.start < hi)
+        .map((g) => g.name),
+    );
+    const title =
+      $('heading').value.trim() ||
+      (refNames.length === 1 ? refNames[0] + '   |   ' : '') +
+        chrom +
+        ':' +
+        fmt(lo) +
+        '–' +
+        fmt(hi) +
+        '    |    ' +
+        source;
+    const subtitle =
+      $('subtitle').value.trim() ||
+      [
+        ...new Set(
+          visible
+            .map(
+              (t) =>
+                ({
+                  chip: 'ChIP / CUT&Tag',
+                  diff: 'Differential signal',
+                  pct: 'DNA methylation',
+                  meth: 'DNA methylation',
+                  rna: 'RNA-seq',
+                  hap: 'CpG haplotypes',
+                  contact: 'Hi-C',
+                  dmr: 'DMRs',
+                  gene: 'Reference genes',
+                  bed: 'Intervals',
+                })[t.kind],
+            )
+            .filter(Boolean),
+        ),
+      ].join('     |     ');
+    y = 34;
+    fitText(W / 2, y, title, W - 80, 18, ink, 'middle');
+    if (subtitle) {
+      y += 23;
+      fitText(W / 2, y, subtitle, W - 80, 16, ink, 'middle');
+    }
     y += 26;
-    text(L, y, 'Genomic coordinates  /  0-based, half-open', 12, muted);
-    const bar = 10 ** Math.floor(Math.log10((hi - lo) / 4));
-    line(R - X(lo + bar) + L, y - 4, R, y - 4, ink, 3);
-    text(R - X(lo + bar) + L - 10, y, bar >= 1000 ? bar / 1000 + ' kb' : bar + ' bp', 12, ink, 'end');
-    y += 22;
+    if (shades.length || guides.length) {
+      const keys = shades.map((t) => ({ color: t.color, title: cut(t.rows[0][3] || t.name) }));
+      if (guides.length) keys.push({ title: 'Guide', dash: true });
+      for (let i = 0; i < keys.length; i += 5) {
+        const row = keys.slice(i, i + 5);
+        const widths = row.map((k) => Math.min(224, 55 + k.title.length * 7));
+        let x = (W - widths.reduce((s, n) => s + n, 0)) / 2;
+        row.forEach((k, j) => {
+          if (k.dash) line(x, y - 4, x + 22, y - 4, '#60728b', 1.45, '4 3');
+          else rect(x, y - 13, 20, 12, k.color, '', 0.48);
+          fitText(x + 27, y - 2, k.title, widths[j] - 35, 13, muted, 'start', 500);
+          x += widths[j];
+        });
+        y += 21;
+      }
+    }
+    const bar = Math.min(hi - lo, niceStep((hi - lo) / 10)),
+      xBar = R - 22;
+    const context =
+      ($('heading').value.trim() ? source + '   ·   ' + locus() + '   ·   ' : '') +
+      '0-based, half-open   ·   ' +
+      (geneTracks.length
+        ? 'Gene arrows show transcription direction   ·   (.) unknown strand'
+        : 'Genomic coordinates');
+    text(L, y + 9, context, 12.5, muted);
+    line(xBar - (bar * P) / (hi - lo), y + 5, xBar, y + 5, ink, 4);
+    text(
+      xBar - (bar * P) / (hi - lo) - 12,
+      y + 10,
+      bar >= 1000 ? bar / 1000 + ' kb' : bar + ' bp',
+      14,
+      ink,
+      'end',
+      600,
+    );
+    y += 29;
     for (const t of visible.filter((t) => t.kind === 'contact')) {
       if (t.error) {
         label(t.name, 'Hi-C unavailable', y + 18);
@@ -857,29 +1083,46 @@ async function render() {
         y += 46;
       } else contact(t);
     }
-    axis();
-    const shades = visible.filter((t) => t.kind === 'shade');
-    function backdrop(h) {
+    function backdrop(height) {
       for (const t of shades)
-        for (const row of t.rows.filter(bounded)) {
+        for (const row of t.rows) {
           const a = Math.max(L, X(row[1])),
             b = Math.min(R, X(row[2]));
-          rect(a, y, b - a, h, t.color, row[3] || t.name, 0.17);
+          rect(a, y, b - a, height, t.color, row[3] || t.name, 0.155);
         }
+      for (const pos of guides) line(X(pos), y, X(pos), y + height, '#687d97', 1.2, '4 3');
     }
-    for (const t of visible.filter((t) => !['contact', 'gene'].includes(t.kind))) {
+    const regular = visible.filter((t) => !['gene', 'shade', 'contact'].includes(t.kind));
+    if (!regular.length && !geneTracks.length) for (const t of shades) intervals(t);
+    for (const t of regular) {
       if (t.kind === 'hap') haplotypes(t);
       else if (t.data) {
-        backdrop(54);
+        backdrop(H);
         signal(t, scales);
-      } else intervals(t);
+      } else {
+        backdrop(32);
+        intervals(t);
+      }
     }
-    for (const t of visible.filter((t) => t.kind === 'gene')) intervals(t);
-    y += 5;
+    for (const t of geneTracks) {
+      const ref = GeneRef.layout(
+        t.rows.filter((g) => !g.chr || norm(g.chr) === norm(chrom)),
+        X,
+        L,
+        R,
+      );
+      backdrop(ref.height);
+      label(
+        t.remote ? (manifest.genome || 'Reference') + ' Genes' : t.name,
+        'Genes & exons',
+        y + ref.height / 2,
+      );
+      if (ref.models.length) parts.push(GeneRef.svg(ref, y));
+      else text(L + 12, y + 27, 'No genes in view', 13, muted);
+      y += ref.height + 6;
+    }
+    y += 4;
     axis();
-    text(24, y + 4, 'MethyScope   /   Track Studio', 11, muted);
-    text(R, y + 4, source + '     ·     ' + locus(), 11, muted, 'end');
-    y += 25;
     $('sheet').innerHTML =
       '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' +
       W +
@@ -895,9 +1138,11 @@ async function render() {
             ' tracks  ·  ' +
             fmt(hi - lo) +
             ' bp  ·  ' +
-            (table.length
-              ? table.reduce((s, t) => s + t.analysis.tests, 0) + ' CpGs tested for ASM'
-              : 'No haplotype calls in view')
+            (locusOnly
+              ? 'Locus figure'
+              : table.length
+                ? table.reduce((s, t) => s + t.analysis.tests, 0) + ' CpGs tested for ASM'
+                : 'No haplotype calls in view')
         : 'Add local data or select a track.',
     );
   } catch (e) {
@@ -1069,6 +1314,11 @@ $('file').onchange = (e) => importFiles(e.target.files);
 $('demo').onclick = example;
 $('reset').onclick = init;
 for (const id of [
+  'layout',
+  'promoters',
+  'heading',
+  'subtitle',
+  'guides',
   'style',
   'sort',
   'limit',
@@ -1084,5 +1334,6 @@ for (const id of [
   'shared',
 ])
   $(id).onchange = render;
+if (new URLSearchParams(location.search).get('view') === 'locus') $('layout').value = 'locus';
 help();
 init();

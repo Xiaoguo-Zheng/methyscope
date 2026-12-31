@@ -284,8 +284,8 @@ def _ingest_genes(conn: sqlite3.Connection, path: str) -> int:
                 chrom = norm_chrom(parts[0])
                 s = int(parts[3]) - 1
                 e = int(parts[4])
-                strand = parts[6] if parts[6] in ("+", "-") else "+"
-                key = f"{chrom}:{gname}"
+                strand = parts[6] if parts[6] in ("+", "-") else "."
+                key = f"{chrom}:{gname}:{strand}"
                 rec = genes.get(key)
                 if rec is None:
                     rec = {"name": gname, "chrom": chrom, "start": s, "end": e, "strand": strand, "exons": []}
@@ -332,7 +332,7 @@ def _ingest_genes(conn: sqlite3.Connection, path: str) -> int:
             chrom = norm_chrom(parts[0])
             s, e = int(parts[1]), int(parts[2])
             gname = parts[3].strip()
-            strand = parts[5] if len(parts) > 5 and parts[5] in ("+", "-") else "+"
+            strand = parts[5] if len(parts) > 5 and parts[5] in ("+", "-") else "."
             exons = [[s, e]]
             if len(parts) >= 12:
                 try:
